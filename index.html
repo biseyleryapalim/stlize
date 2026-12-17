@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
-STLize v3.83 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+STLize v3.84 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
 v3.81: Renk > Desenle boya: 15 yeni desen (ateş, boya sıçratma, akan boya, splash, lav, yıldırım, yıldızlı gece, nebula, karbon fiber, tuğla, sprey, sarmal, batik, sıvı sanat, vitray).
+v3.84: Çok ağır modelde "Modeli sadeleştir" artık arka planda (ayrı iş parçacığında) çalışıyor: sayfa donmuyor, İptal çalışıyor; sağlık kontrolünde gereksiz bellek ayırma kaldırıldı.
 v3.83: Böl > Fırça > Tam boyadığım yerden: yeni hızlı kesim motoru (V7) alındı; kesik kapağı düzgün üçgenlerle (halkalı örgü + kenar çevirme) örülür, kesim çizgisi köşeye 0,02 mm'den yakın geçiyorsa köşeden geçer (iğne üçgen kalmaz); yeni metinler 6 dile çevrildi.
 v3.82: Düzeltmeler (inceleme raporuna göre): proje kaydı insert ölçüsünü, elle yazıcı atamasını ve tek parçanın ad/renk/görünürlüğünü geri yüklüyor; birbirine değen nesneli 3MF ayrı parçalar olarak açılıyor; OBJ'de satır sonu yorumu ve girintili satırlar, PLY'de CRLF başlık okunuyor.
 v3.81: İngilizce arayüzde "Colour 1 is ..." cümlelerindeki "is" yanlışlıkla "i" yazılıyordu (tekil/çoğul düzeltme kuralı); düzeltildi.
@@ -2715,7 +2716,8 @@ async function diagnose(mesh, ctx, opt = {}) {
     const keys = new Int32Array(nt * 3);
     for (let f = 0; f < nt; f++) {
       if ((f & 0x3fff) === 0) await ctx.tick();
-      const [a, b, c] = sortedTriple(tri[f * 3], tri[f * 3 + 1], tri[f * 3 + 2]);
+      let a = tri[f * 3], b = tri[f * 3 + 1], c = tri[f * 3 + 2], t0;   // v3.84: sıralama yerinde (2,5 milyon geçici dizi yok)
+      if (a > b) { t0 = a; a = b; b = t0; } if (b > c) { t0 = b; b = c; c = t0; } if (a > b) { t0 = a; a = b; b = t0; }
       keys[f * 3] = a; keys[f * 3 + 1] = b; keys[f * 3 + 2] = c;
       let h = mix3(a, b, c) & mask;
       for (;;) {
@@ -11744,19 +11746,58 @@ function updateHeavyBox() {
 function simpPctInfo() { const c = cur(); if (!c || !c.diag) return; const p = Math.min(90, Math.max(5, +$('simpPct').value || 30)); $('simpPctInfo').textContent = `Hedef: yaklaşık ${fmt(Math.max(1000, Math.round(c.diag.triangles * (1 - p / 100))))} üçgen (%${p} azalma).`; }
 $('simpPct').addEventListener('input', () => { $('simpPctN').value = $('simpPct').value; simpPctInfo(); });
 $('simpPctN').addEventListener('input', () => { const v = Math.min(90, Math.max(5, +$('simpPctN').value || 30)); $('simpPct').value = String(v); simpPctInfo(); });
+// v3.84: meshoptimizer sadeleştirmesi ayrı bir iş parçacığında (Web Worker) çalışır: sayfa donmaz, İptal çalışır.
+// Worker açılamazsa (eski tarayıcı vb.) eskisi gibi sayfanın içinde çalışır.
+const MESHOPT_URL = 'https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js';
+let _simpWorkerOK = null, _meshoptSrc = null;
+async function simplifyInWorker(P, T, targetIdx, relErr, opts, ctx) {
+  if (!_meshoptSrc) { const r = await fetch(MESHOPT_URL); if (!r.ok) throw new Error('modül indirilemedi ' + r.status); _meshoptSrc = (await r.text()).replace(/export\s*\{\s*MeshoptSimplifier\s*\};?\s*$/, ''); }
+  return new Promise((resolve, reject) => {
+    let w, done = false, timer = 0;
+    const src = _meshoptSrc + `
+const MS = MeshoptSimplifier;
+self.onmessage = async (e) => { try { await MS.ready; const d = e.data; const sc = MS.getScale(d.P, 3);
+  const r = MS.simplify(d.T, d.P, 3, d.target, d.err === 1 ? 1 : d.err / sc, d.opts);
+  self.postMessage({ out: r[0], err: r[1] * sc }, [r[0].buffer]); } catch (x) { self.postMessage({ fail: String((x && x.message) || x) }); } };
+self.postMessage({ hello: 1 });`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const fin = (fn, v) => { if (done) return; done = true; clearInterval(timer); try { w && w.terminate(); } catch (e) {} URL.revokeObjectURL(url); fn(v); };
+    try { w = new Worker(url); } catch (e) { return fin(reject, e); }
+    let started = false;
+    const startTO = setTimeout(() => { if (!started) fin(reject, new Error('worker açılamadı')); }, 20000);
+    w.onerror = (e) => { clearTimeout(startTO); fin(reject, new Error((e && e.message) || 'worker hatası')); };
+    w.onmessage = (e) => {
+      const d = e.data || {};
+      if (d.hello) { started = true; clearTimeout(startTO); _simpWorkerOK = true; w.postMessage({ P, T, target: targetIdx, err: relErr, opts }, [P.buffer, T.buffer]); return; }
+      if (d.fail) return fin(reject, new Error(d.fail));
+      fin(resolve, [d.out, d.err]);
+    };
+    // İptal: ctx.tick İptal'de hata fırlatır → worker kapatılır
+    timer = setInterval(() => { ctx.tick().catch(err => { clearTimeout(startTO); fin(reject, err); }); }, 150);
+  });
+}
 async function simplifyModel() {
   const c = cur(); if (!c || c.pieces) return;
   const pct = Math.min(90, Math.max(5, +$('simpPct').value || 30)), target = Math.max(1000, Math.round(c.diag.triangles * (1 - pct / 100))), maxErr = Math.max(0.005, +$('simpErr').value || 0.1);
   if (target >= c.diag.triangles) { log('Hedef üçgen sayısı modelin kendisinden büyük; sadeleştirmeye gerek yok.', 'warn'); return; }
   const r = await runTask('Model sadeleştiriliyor', async (ctx) => {
     ctx.step('Sadeleştirme modülü yükleniyor', 0.05); await ctx.tick();
-    let MS;
-    try { ({ MeshoptSimplifier: MS } = await import('meshoptimizer/simplifier')); await MS.ready; }
-    catch (e) { throw new Error('Sadeleştirme modülü yüklenemedi (internet bağlantısı gerekli): ' + (e.message || e)); }
-    ctx.step('Üçgenler birleştiriliyor (ekran birkaç saniye donabilir)', 0.15); await new Promise(res => setTimeout(res, 50));
-    const m = c.mesh, P = Float32Array.from(m.pos), T = m.tri instanceof Uint32Array ? m.tri : Uint32Array.from(m.tri);
-    const scale = MS.getScale(P, 3);
-    const [out, err] = MS.simplify(T, P, 3, target * 3, maxErr / scale, ['LockBorder']);
+    const m = c.mesh;
+    let out, err, scale = 1;
+    if (_simpWorkerOK !== false) {
+      ctx.step('Üçgenler birleştiriliyor (arka planda; İptal çalışır)', 0.15);
+      try { const P = Float32Array.from(m.pos), T = Uint32Array.from(m.tri); [out, err] = await simplifyInWorker(P, T, target * 3, maxErr, ['LockBorder'], ctx); }
+      catch (e) { if (e instanceof CancelError) throw e; console.warn('sadeleştirme worker kullanılamadı, sayfa içinde çalışıyor', e); _simpWorkerOK = false; out = null; }
+    }
+    if (!out) {
+      let MS;
+      try { ({ MeshoptSimplifier: MS } = await import('meshoptimizer/simplifier')); await MS.ready; }
+      catch (e) { throw new Error('Sadeleştirme modülü yüklenemedi (internet bağlantısı gerekli): ' + (e.message || e)); }
+      ctx.step('Üçgenler birleştiriliyor (ekran birkaç saniye donabilir)', 0.15); await new Promise(res => setTimeout(res, 50));
+      const P = Float32Array.from(m.pos), T = m.tri instanceof Uint32Array ? m.tri : Uint32Array.from(m.tri);
+      scale = MS.getScale(P, 3);
+      [out, err] = MS.simplify(T, P, 3, target * 3, maxErr / scale, ['LockBorder']);
+    }
     ctx.step('Sonuç hazırlanıyor', 0.7); await ctx.tick();
     const nv = m.pos.length / 3, remap = new Int32Array(nv).fill(-1); let n = 0;
     for (let i = 0; i < out.length; i++) { const v = out[i]; if (remap[v] < 0) remap[v] = n++; }
@@ -11791,7 +11832,17 @@ function lpClear() {
     invalidateRender(4);
   } catch (e) { /* kancalar sayfa kurulurken çağrılabilir */ }
 }
-async function lpSimplify(c, target) {
+async function lpSimplify(c, target, ctx) {
+  if (ctx && _simpWorkerOK !== false) {   // v3.84: büyük modelde arka planda
+    try { const m = c.mesh, [out, err] = await simplifyInWorker(Float32Array.from(m.pos), Uint32Array.from(m.tri), target * 3, 1, ['LockBorder'], ctx);
+      const nv = m.pos.length / 3, remap = new Int32Array(nv).fill(-1); let n = 0;
+      for (let i = 0; i < out.length; i++) { const v = out[i]; if (remap[v] < 0) remap[v] = n++; }
+      const pos = new Float64Array(n * 3);
+      for (let v = 0; v < nv; v++) { const q = remap[v]; if (q >= 0) { pos[q * 3] = m.pos[v * 3]; pos[q * 3 + 1] = m.pos[v * 3 + 1]; pos[q * 3 + 2] = m.pos[v * 3 + 2]; } }
+      const tri = new Uint32Array(out.length); for (let i = 0; i < out.length; i++) tri[i] = remap[out[i]];
+      return { mesh: { pos, tri }, err };
+    } catch (e) { if (e instanceof CancelError) throw e; console.warn('low poly worker kullanılamadı', e); _simpWorkerOK = false; }
+  }
   let MS = LP.MS;
   if (!MS) { try { ({ MeshoptSimplifier: MS } = await import('meshoptimizer/simplifier')); await MS.ready; LP.MS = MS; } catch (e) { throw new Error('Sadeleştirme modülü yüklenemedi (internet bağlantısı gerekli): ' + (e.message || e)); } }
   const m = c.mesh, P = Float32Array.from(m.pos), T = m.tri instanceof Uint32Array ? m.tri : Uint32Array.from(m.tri);
@@ -11816,10 +11867,10 @@ async function lpPreview(auto) {
   const target = lpTarget();
   if (target >= c.diag.triangles) { if (!auto) log('Hedef üçgen sayısı modelin kendisinden büyük; low poly gerekmiyor.', 'warn'); lpClear(); return; }
   const my = ++LP.seq;
-  const run = async () => lpSimplify(c, target);
+  const run = async (ctx) => lpSimplify(c, target, ctx);
   let r;
   if (c.diag.triangles <= LP_AUTO_MAX) { r = await run(); }
-  else r = await runTask('Low poly önizlemesi', async (ctx) => { ctx.step('Üçgenler birleştiriliyor (ekran birkaç saniye donabilir)', 0.2); await new Promise(res => setTimeout(res, 50)); return run(); });
+  else r = await runTask('Low poly önizlemesi', async (ctx) => { ctx.step('Üçgenler birleştiriliyor (arka planda; İptal çalışır)', 0.2); await new Promise(res => setTimeout(res, 50)); return run(ctx); });
   if (!r || my !== LP.seq || cur() !== c) return;
   LP.res = r.mesh; LP.tri = target; LP.c = c; lpShow(r.mesh);
   $('btnLpApply').disabled = false; $('btnLpCancel').disabled = false;
@@ -24233,6 +24284,11 @@ _trCache.clear();})();
 // v3.83 Kesim motoru (V7) çevirileri
 (()=>{const EN={"Kenar temizliği": "Edge cleanup", "Hafif": "Light", "Normal": "Normal", "Güçlü": "Strong", "Alternatif kesim uygulandı. Kenarı önizlemede kontrol et.": "An alternative cut was used. Check the edge in the preview.", "Kenar temizlendi. Boya hattına oturan yerel düz kesit kullanıldı.": "Edge cleaned. A local flat section sitting on the paint line was used.", "Kenar temizlendi. Eğri boya hattı boyunca sivri uçlar süzüldü.": "Edge cleaned. Spikes along the curved paint line were filtered out.", "Kesim hattındaki üçgenler yeniden bölündü. Kenar boya sınırına göre yerel olarak yumuşatıldı.": "Triangles on the cut line were re-split. The edge was smoothed locally to follow the paint boundary.", "Tam boyadığım yerden: kesim boyanın sınırını izler. Kenar temizliği dar çıkıntıları süzer. Güçlü ayarı ince ayrıntıları da yumuşatabilir. Gerekirse sınırdaki üçgenler yeniden bölünür veya boya bölgesinden yeni bir iç yüzey oluşturulur.": "Exactly along painted area: the cut follows the paint boundary. Edge cleanup filters out narrow bumps. The Strong setting may also soften fine details. If needed, triangles on the boundary are re-split or a new inner surface is built from the painted region.", "Boya sınırı tek bir temiz kesit oluşturmuyor. Seçimi kontrol et, kopuk boya noktalarını ve boyasız adaları düzelt. Model değiştirilmedi.": "The paint boundary does not form a single clean section. Check the selection and fix detached paint dots and unpainted islands. The model was not changed.", "Önce parçayı kapat ve onar, sonra bölgeyi yeniden seç.": "First close and repair the part, then select the region again.", "# küçük ada üçgeni çevresindeki bölgeye katıldı.": "# small island triangles were joined to the surrounding region.", "Boya hattındaki sivri dişler ayıklanıyor": "Filtering spikes along the paint line", "Kesim hattındaki üçgenler yeniden bölünüyor": "Re-splitting triangles on the cut line", "Boya sınırına göre iç yüzey örülüyor": "Building the inner surface from the paint boundary", "Boya sınırı korunuyor": "Keeping the paint boundary"};Object.assign(I18N.en,EN);const K=Object.values(EN);
 const V={"de": ["Kantenbereinigung", "Leicht", "Normal", "Stark", "Es wurde ein alternativer Schnitt verwendet. Prüfe die Kante in der Vorschau.", "Kante bereinigt. Ein lokaler flacher Schnitt entlang der Farblinie wurde verwendet.", "Kante bereinigt. Spitzen entlang der gekrümmten Farblinie wurden herausgefiltert.", "Dreiecke an der Schnittlinie wurden neu geteilt. Die Kante wurde lokal an die Farbgrenze angeglichen.", "Genau entlang der bemalten Fläche: Der Schnitt folgt der Farbgrenze. Die Kantenbereinigung filtert schmale Vorsprünge. Die Einstellung „Stark“ kann auch feine Details glätten. Bei Bedarf werden Dreiecke an der Grenze neu geteilt oder aus dem bemalten Bereich eine neue Innenfläche gebaut.", "Die Farbgrenze ergibt keinen einzelnen sauberen Schnitt. Prüfe die Auswahl und korrigiere abgelöste Farbpunkte und unbemalte Inseln. Das Modell wurde nicht verändert.", "Schließe und repariere zuerst das Teil, dann wähle den Bereich erneut.", "# kleine Insel-Dreiecke wurden dem umgebenden Bereich zugeordnet.", "Spitzen entlang der Farblinie werden gefiltert", "Dreiecke an der Schnittlinie werden neu geteilt", "Innenfläche wird an der Farbgrenze aufgebaut", "Farbgrenze wird beibehalten"], "ru": ["Очистка края", "Слабая", "Обычная", "Сильная", "Использован альтернативный разрез. Проверьте край в предпросмотре.", "Край очищен. Использовано локальное плоское сечение по линии покраски.", "Край очищен. Острые выступы вдоль изогнутой линии покраски отфильтрованы.", "Треугольники на линии разреза перестроены. Край локально сглажен по границе покраски.", "Точно по закрашенному: разрез идёт по границе покраски. Очистка края убирает узкие выступы. Сильная настройка может сгладить и мелкие детали. При необходимости треугольники на границе перестраиваются или из закрашенной области строится новая внутренняя поверхность.", "Граница покраски не образует одно чистое сечение. Проверьте выделение, исправьте оторванные точки и незакрашенные островки. Модель не изменена.", "Сначала закройте и почините деталь, затем снова выделите область.", "# мелких треугольников-островков присоединено к окружающей области.", "Фильтрация выступов вдоль линии покраски", "Перестройка треугольников на линии разреза", "Построение внутренней поверхности по границе покраски", "Сохранение границы покраски"], "zh": ["边缘清理", "轻", "普通", "强", "使用了替代切割。请在预览中检查边缘。", "边缘已清理。使用了贴合涂色线的局部平面截面。", "边缘已清理。已滤除沿弯曲涂色线的尖刺。", "切割线上的三角形已重新划分。边缘已按涂色边界局部平滑。", "严格按涂色区域：切割沿涂色边界进行。边缘清理会滤除窄小凸起。“强”设置也可能使细节变平滑。必要时会重新划分边界三角形，或由涂色区域生成新的内表面。", "涂色边界无法构成单一干净截面。请检查选择，修正脱离的涂色点和未涂色孤岛。模型未被修改。", "请先封闭并修复零件，然后重新选择区域。", "# 个小孤岛三角形已并入周围区域。", "正在滤除涂色线上的尖刺", "正在重新划分切割线上的三角形", "正在按涂色边界构建内表面", "保持涂色边界"], "es": ["Limpieza de borde", "Ligera", "Normal", "Fuerte", "Se usó un corte alternativo. Revisa el borde en la vista previa.", "Borde limpiado. Se usó una sección plana local sobre la línea de pintura.", "Borde limpiado. Se filtraron los picos a lo largo de la línea de pintura curva.", "Los triángulos de la línea de corte se volvieron a dividir. El borde se suavizó localmente según el límite de pintura.", "Exactamente por la zona pintada: el corte sigue el límite de la pintura. La limpieza de borde filtra salientes estrechos. El ajuste Fuerte también puede suavizar detalles finos. Si hace falta, se vuelven a dividir los triángulos del límite o se crea una nueva superficie interior a partir de la zona pintada.", "El límite de pintura no forma una única sección limpia. Revisa la selección y corrige puntos de pintura sueltos e islas sin pintar. El modelo no se modificó.", "Primero cierra y repara la pieza, luego vuelve a seleccionar la zona.", "# triángulos de isla pequeños se unieron a la zona circundante.", "Filtrando picos en la línea de pintura", "Volviendo a dividir triángulos en la línea de corte", "Construyendo la superficie interior desde el límite de pintura", "Conservando el límite de pintura"], "fr": ["Nettoyage des bords", "Léger", "Normal", "Fort", "Une découpe alternative a été utilisée. Vérifiez le bord dans l’aperçu.", "Bord nettoyé. Une section plane locale sur la ligne peinte a été utilisée.", "Bord nettoyé. Les pointes le long de la ligne peinte courbe ont été filtrées.", "Les triangles de la ligne de coupe ont été redivisés. Le bord a été lissé localement selon la limite peinte.", "Exactement le long de la zone peinte : la coupe suit la limite de la peinture. Le nettoyage des bords filtre les saillies étroites. Le réglage Fort peut aussi adoucir les détails fins. Si nécessaire, les triangles de la limite sont redivisés ou une nouvelle surface intérieure est construite à partir de la zone peinte.", "La limite peinte ne forme pas une seule section propre. Vérifiez la sélection et corrigez les points de peinture détachés et les îlots non peints. Le modèle n’a pas été modifié.", "Fermez et réparez d’abord la pièce, puis sélectionnez à nouveau la zone.", "# petits triangles isolés ont été rattachés à la zone voisine.", "Filtrage des pointes le long de la ligne peinte", "Redivision des triangles de la ligne de coupe", "Construction de la surface intérieure depuis la limite peinte", "Conservation de la limite peinte"]};
+for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
+_trCache.clear();})();
+// v3.84 Sadeleştirme çevirisi
+(()=>{const EN={"Üçgenler birleştiriliyor (arka planda; İptal çalışır)": "Merging triangles (in the background; Cancel works)"};Object.assign(I18N.en,EN);const K=Object.values(EN);
+const V={"de": ["Dreiecke werden zusammengeführt (im Hintergrund; Abbrechen funktioniert)"], "ru": ["Объединение треугольников (в фоне; отмена работает)"], "zh": ["正在合并三角形（后台进行；可取消）"], "es": ["Uniendo triángulos (en segundo plano; Cancelar funciona)"], "fr": ["Fusion des triangles (en arrière-plan ; Annuler fonctionne)"]};
 for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
 _trCache.clear();})();
 // v3.80 İnce fırça çevirileri
