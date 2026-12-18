@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
-STLize v3.84 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+STLize v3.85 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
 v3.81: Renk > Desenle boya: 15 yeni desen (ateş, boya sıçratma, akan boya, splash, lav, yıldırım, yıldızlı gece, nebula, karbon fiber, tuğla, sprey, sarmal, batik, sıvı sanat, vitray).
+v3.85: Böl > Fırça > "Tam boyadığım yerden" baştan: boyanın testere dişi sınırı önce yumuşatılır, kesim bu pürüzsüz çizgiden üçgenlerin içinden geçer; kesik yüz, çizgi adım adım modelin içine yürütülüp duvarlardan uzakta kapatılarak örülür (yırtmaç, basamaklı etek gibi dik inişlerde ince duvarlara sürtünmez). Kırıntı adacıklar ana parçaya katılır.
 v3.84: Çok ağır modelde "Modeli sadeleştir" artık arka planda (ayrı iş parçacığında) çalışıyor: sayfa donmuyor, İptal çalışıyor; sağlık kontrolünde gereksiz bellek ayırma kaldırıldı.
 v3.83: Böl > Fırça > Tam boyadığım yerden: yeni hızlı kesim motoru (V7) alındı; kesik kapağı düzgün üçgenlerle (halkalı örgü + kenar çevirme) örülür, kesim çizgisi köşeye 0,02 mm'den yakın geçiyorsa köşeden geçer (iğne üçgen kalmaz); yeni metinler 6 dile çevrildi.
 v3.82: Düzeltmeler (inceleme raporuna göre): proje kaydı insert ölçüsünü, elle yazıcı atamasını ve tek parçanın ad/renk/görünürlüğünü geri yüklüyor; birbirine değen nesneli 3MF ayrı parçalar olarak açılıyor; OBJ'de satır sonu yorumu ve girintili satırlar, PLY'de CRLF başlık okunuyor.
@@ -7466,6 +7467,18 @@ function snapFieldMm(S, fld) {
   for (let v = 0; v < f.length; v++) if (zero[v]) f[v] = 0;
   return f;
 }
+// v3.85: yumuşatılmış boya sınırı kesimi için yakalama: çizgi bir köşeye kenarın %15'inden (en fazla 0,15 mm) yakın geçiyorsa köşeden geçer
+function snapFieldIso85(S, fld) {
+  const idx = S.idx, P = S.P, f = Float64Array.from(fld), zero = new Uint8Array(fld.length);
+  for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) {
+    const a = idx[i + k], b = idx[i + (k + 1) % 3], fa = f[a], fb = f[b];
+    if (fa * fb >= 0) continue;
+    const t = fa / (fa - fb), L = Math.hypot(P[b*3]-P[a*3], P[b*3+1]-P[a*3+1], P[b*3+2]-P[a*3+2]);
+    if (t < 0.15 && t * L < 0.15) zero[a] = 1; else if (t > 0.85 && (1 - t) * L < 0.15) zero[b] = 1;
+  }
+  for (let v = 0; v < f.length; v++) if (zero[v]) f[v] = 0;
+  return f;
+}
 function snapField(S, fld) {
   const idx = S.idx, f = Float32Array.from(fld), zero = new Uint8Array(fld.length);
   for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) {
@@ -7496,7 +7509,7 @@ function fieldIsoLines(S, fld) {
 // Modeli düzgün hattan ikiye (bölgenin her bağlı parçası ayrı) ayır; kapak yok (sonra kapatılır)
 function splitByField(S, fld, sel = null, shared = false) {
   const idx = S.idx, P = S.P, nv0 = P.length / 3;
-  const f = S.polygon6 ? snapFieldMm(S, fld) : snapField(S, fld);
+  const f = S.iso85 ? snapFieldIso85(S, fld) : S.polygon6 ? snapFieldMm(S, fld) : snapField(S, fld);
   const pos = Array.from(P), vals = Array.from(f);
   const cross = new Map();
   const xv = (a, b) => {
@@ -16221,7 +16234,8 @@ function brushRepairMask(p, input) {
   }
   return {rs,changed};
 }
-async function brushCapConflict(mesh,capLength,ctx){
+async function brushCapConflict(mesh,capLength,ctx,count=false){
+  let nHit=0;
   const {THREE,MeshBVH,ExtendedTriangle}=libs,g=new THREE.BufferGeometry();
   const P=new Float32Array(mesh.pos),I=mesh.tri;
   g.setAttribute('position',new THREE.BufferAttribute(P,3));
@@ -16237,9 +16251,9 @@ async function brushCapConflict(mesh,capLength,ctx){
         if(3*j>=i)return false;
         for(let k=0;k<3;k++){const x=I[3*j+k];if(x===a||x===b||x===c)return false;}
         return box.intersectsBox(other.setFromPoints([u.a,u.b,u.c])) && t.intersectsTriangle(u);
-      }}))return true;
+      }})){ if(!count) return true; nHit++; }
     }
-    return false;
+    return count?nHit:false;
   }finally{g.dispose();}
 }
 function brushContour(p,rs,width){
@@ -16490,20 +16504,27 @@ async function brushSharedCut(p, rs, ctx) {
     fan.push(q[i],q[j],center);
   }
   const useFan=(radial || (p.polygon6 && pts.every((a,i)=>{const b=pts[(i+1)%pts.length],u=a.map((x,k)=>x-c[k]),v=b.map((x,k)=>x-c[k]);return n[0]*(u[1]*v[2]-u[2]*v[1])+n[1]*(u[2]*v[0]-u[0]*v[2])+n[2]*(u[0]*v[1]-u[1]*v[0])>0}))) && Math.abs(turn-2*Math.PI)<1e-5;
-  const cap0=useFan?fan:holeTriangulateEarcut(P,q,libs.earcut);
-  if(!cap0) return bad;
+  let cap0=null; try{ cap0=useFan?fan:holeTriangulateEarcut(P,q,libs.earcut); }catch(e){ cap0=null; }
   // v3.83: kapak için düzgün üçgenler — halkalı örgü (yıldız biçimli kesitte) + kenar çevirme; olmazsa eski örgü
   const cands=[];
+  let flowC=null; if(p.iso85){ try{ flowC=capFlow85(P,q,pts,idx); }catch(e){ console.warn('içe yürüyen kapak',e); } }
   if(useFan){ try{ const rc=capRings83(P,q,pts,c,n); if(rc) cands.push(rc); }catch(e){console.warn('halkalı kapak',e);} }
-  else { try{ const sc=capSteiner83(P,q,pts,c,n,libs.earcut); if(sc) cands.push(sc); }catch(e){console.warn('iç noktalı kapak',e);} }
-  { const ex=new Float64Array(3); ex.set(c); const t0=Uint32Array.from(cap0); try{ capImprove83(P,ex,t0,n); }catch(e){} cands.push({tri:t0,extra:ex}); }
-  if(!cands.length || cands.at(-1).tri.length!==cap0.length) cands.push({tri:Uint32Array.from(cap0),extra:Float64Array.from(c)});
-  const vol=meshVolume(p.mesh);
+  else { try{ const lc=capLift85(P,q,pts,c,n,libs.earcut); if(lc) cands.push(...lc); }catch(e){console.warn('şeritli kapak',e);}
+         try{ const dcs=capDisc85(P,q,pts,c,idx); if(dcs) cands.push(...dcs); }catch(e){console.warn('zar kapak',e);}
+         try{ const sc=capSteiner85(P,q,pts,c,n,libs.earcut); if(sc) cands.unshift(sc); }catch(e){console.warn('iç noktalı kapak',e);} }
+  if(cap0){ const ex=new Float64Array(3); ex.set(c); const t0=Uint32Array.from(cap0); try{ capImprove83(P,ex,t0,n); }catch(e){} cands.push({tri:t0,extra:ex});
+    cands.push({tri:Uint32Array.from(cap0),extra:Float64Array.from(c)}); }
+  if(flowC){   // yumuşak kesimde: halka düzlemselse önce düz kapaklar, değilse önce içe yürüyen kapak
+    let dev=0; for(const v of pts){ const d=Math.abs((v[0]-c[0])*n[0]+(v[1]-c[1])*n[1]+(v[2]-c[2])*n[2]); if(d>dev) dev=d; }
+    if(dev<0.35) cands.push(...flowC); else cands.unshift(...flowC);
+  }
+  if(!cands.length) return bad;
+  const vol=meshVolume(p.mesh); let bestRes=null;
   for(const cd of cands){
-    const cap=cd.tri, pos=new Float64Array(P.length+cd.extra.length); pos.set(P); pos.set(cd.extra,P.length);
+    const cap=cd.tri, pos=new Float64Array(P.length+cd.extra.length); if(bestRes===null) bestRes=null; pos.set(P); pos.set(cd.extra,P.length);
     const sd=[sides[0].slice(),sides[1].slice()];
     for(let i=0;i<cap.length;i+=3){ const x=cap[i],y=cap[i+1],z=cap[i+2]; sd[0].push(x,y,z); sd[1].push(y,x,z); }
-    const pieces=[]; let fail=false;
+    const pieces=[]; let fail=false, cdHits=0;
     for(const tri of sd){
       let mesh=compact({pos,tri});
       if(!(meshVolume(mesh)>0) || meshShellCount(mesh)!==1){fail=true;break;}
@@ -16513,14 +16534,20 @@ async function brushSharedCut(p, rs, ctx) {
         const fixed=await collapseDegenerates(mesh,diag,ctx);
         if(fixed){mesh=fixed;diag=await diagnose(mesh,ctx)}
       }
-      if(!diag.healthy || diag.degenerate || await brushCapConflict(mesh,cap.length,ctx)){fail=true;break;}
+      if(!diag.healthy || diag.degenerate){fail=true;break;}
+      if(p.iso85){ const nc=await brushCapConflict(mesh,cap.length,ctx,true); if(nc){ cdHits+=nc; } }
+      else if(await brushCapConflict(mesh,cap.length,ctx)){fail=true;break;}
       pieces.push({mesh,diag});
     }
     if(fail) continue;
     if(Math.abs(meshVolume(pieces[0].mesh)+meshVolume(pieces[1].mesh)-vol)>Math.max(1e-5,Math.abs(vol)*1e-6)) continue;
     const diam=2*pts.reduce((r,v)=>Math.max(r,Math.hypot(...v.map((x,k)=>x-c[k]))),0);
-    return {rest:pieces[0],parts:[pieces[1]],attempt:'shared',loops:1,frames:[{c,n,diam,section:[pts],span:0,toLocal:frameMatrices(n,c).toLocal}]};
+    const res={rest:pieces[0],parts:[pieces[1]],attempt:'shared',loops:1,frames:[{c,n,diam,section:[pts],span:0,toLocal:frameMatrices(n,c).toLocal}]};
+    if(!cdHits) return res;
+    // v3.85: kapak yüzeye birkaç üçgende sürtünüyorsa en az sürtüneni sakla (yalnız yumuşak kesimde)
+    if(!bestRes || cdHits<bestRes.capTouch){ res.capTouch=cdHits; res.capTri=cap.length/3; bestRes=res; }
   }
+  if(bestRes && bestRes.capTouch<=Math.max(3, Math.round(bestRes.capTri*0.001))) return bestRes;
   return bad;
 }
 // v3.83: yıldız biçimli kesitte kapak: kenardan merkeze doğru küçülen halkalar (her nokta eski yelpaze yüzeyinin üstünde),
@@ -16560,6 +16587,219 @@ function capRings83(P, q, pts, c, n) {
 }
 // v3.83: yıldız biçimli olmayan (ör. U, kol-gövde arası) kesitte kapak: kesitin içine düzenli iç noktalar serpilir,
 // earcut ile örülür, kenar çevirmeyle düzeltilir. İç noktaların yüksekliği kenarın yüksekliğinden yumuşakça alınır.
+// v3.85: dikey inişleri olan (yırtmaç, basamaklı etek) halkalar için kapak: üstten bakışta halkanın biraz içinde temiz bir
+// iç kapak örülür, gerçek halkaya ince bir şeritle bağlanır. Dikey kısımları şerit karşılar, iç kapak katlanmaz.
+function capLift85(P, q, pts, c, n, earcut){
+  const out=[]; const nz=[0,0,n[2]>=0?1:-1];
+  for(const [d,k,fl] of [[n,2,0.6],[n,3.5,0.3],[n,5,0],[n,3.5,0],[nz,3.5,0.3],[nz,5,0],[n,7,0]]){ let r=null; try{ r=capLift85single(P,q,pts,c,d,earcut,k,fl); }catch(e){} if(r) out.push(r); }
+  for(const [d,k,fl] of [[n,3.5,0.3],[n,5,0]]){ let r=null; try{ r=capLift85one(P,q,pts,c,d,earcut,k,fl); }catch(e){} if(r) out.push(r); }
+  return out.length?out:null;
+}
+function capLift85one(P, q, pts, c, n, earcut, offK, flatK=1){
+  const m=pts.length; if(m<8||!earcut) return null;
+  let ax=Math.abs(n[0])<0.9?[1,0,0]:[0,1,0];
+  const u=[n[1]*ax[2]-n[2]*ax[1],n[2]*ax[0]-n[0]*ax[2],n[0]*ax[1]-n[1]*ax[0]], ul=Math.hypot(...u); u[0]/=ul;u[1]/=ul;u[2]/=ul;
+  const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+  const X=new Float64Array(m),Y=new Float64Array(m),H=new Float64Array(m);
+  let e0=0; for(let i=0;i<m;i++){ const d=[pts[i][0]-c[0],pts[i][1]-c[1],pts[i][2]-c[2]]; X[i]=d[0]*u[0]+d[1]*u[1]+d[2]*u[2]; Y[i]=d[0]*v[0]+d[1]*v[1]+d[2]*v[2]; H[i]=d[0]*n[0]+d[1]*n[1]+d[2]*n[2]; }
+  for(let i=0;i<m;i++){ const j=(i+1)%m; e0+=Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1],pts[i][2]-pts[j][2]); } e0/=m;
+  let mnx=1e300,mny=1e300,mxx=-1e300,mxy=-1e300; for(let i=0;i<m;i++){ mnx=Math.min(mnx,X[i]);mxx=Math.max(mxx,X[i]);mny=Math.min(mny,Y[i]);mxy=Math.max(mxy,Y[i]); }
+  const W=mxx-mnx, Hh=mxy-mny; if(!(W>0&&Hh>0)) return null;
+  const g=Math.max(e0*0.6, Math.sqrt(W*Hh/60000)), off=Math.max(1.2, 2.5*e0, 2*g)*offK;
+  const nx=Math.ceil(W/g)+3, ny=Math.ceil(Hh/g)+3, x0=mnx-g, y0=mny-g;
+  // her hücre merkezinin halkaya (2B) uzaklığı ve içerde olup olmadığı — bir kez hesaplanır
+  const inside=(x,y)=>{ let r=false; for(let i=0,j=m-1;i<m;j=i++){ if((Y[i]>y)!==(Y[j]>y) && x<(X[j]-X[i])*(y-Y[i])/(Y[j]-Y[i])+X[i]) r=!r; } return r; };
+  const DST=new Float32Array(nx*ny);
+  { // kaba ön eleme: hücreleri kenar parçalarına yakınlığa göre ızgarada dağıt
+    const bin=new Map(), B=Math.max(off*1.2, g*4), key=(i,j)=>i*100003+j;
+    for(let i=0;i<m;i++){ const j=(i+1)%m, ia=Math.floor((Math.min(X[i],X[j])-x0)/B), ib=Math.floor((Math.max(X[i],X[j])-x0)/B), ja=Math.floor((Math.min(Y[i],Y[j])-y0)/B), jb=Math.floor((Math.max(Y[i],Y[j])-y0)/B);
+      for(let a=ia;a<=ib;a++) for(let b=ja;b<=jb;b++){ const k=key(a,b); let l=bin.get(k); if(!l) bin.set(k,l=[]); l.push(i); } }
+    for(let jj=0;jj<ny;jj++) for(let ii=0;ii<nx;ii++){ const x=x0+ii*g, y=y0+jj*g; if(!inside(x,y)){ DST[jj*nx+ii]=-1; continue; }
+      let b=B*B; const bi=Math.floor((x-x0)/B), bj=Math.floor((y-y0)/B);
+      for(let a=bi-1;a<=bi+1;a++) for(let c2=bj-1;c2<=bj+1;c2++){ const l=bin.get(key(a,c2)); if(!l) continue; for(const i of l){ const j=(i+1)%m, dx=X[j]-X[i], dy=Y[j]-Y[i], L=dx*dx+dy*dy||1; let t=((x-X[i])*dx+(y-Y[i])*dy)/L; t=t<0?0:t>1?1:t; const ex=X[i]+t*dx-x, ey=Y[i]+t*dy-y, d=ex*ex+ey*ey; if(d<b) b=d; } }
+      DST[jj*nx+ii]=Math.sqrt(b); }
+  }
+  // belirli bir mesafedeki iç kontur (aşınmış şeklin dış sınırı)
+  const contourAt=(dist, sp)=>{
+    const M=new Uint8Array(nx*ny); for(let k=0;k<nx*ny;k++) M[k]=DST[k]>=dist?1:0;
+    const lab=new Int32Array(nx*ny).fill(-1); let best=-1,bestN=0,id=0;
+    for(let k=0;k<nx*ny;k++){ if(!M[k]||lab[k]>=0) continue; const st=[k]; lab[k]=id; let cnt=0; while(st.length){ const a=st.pop(); cnt++; const ai=a%nx, aj=(a/nx)|0; for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const bi=ai+di,bj=aj+dj; if(bi<0||bj<0||bi>=nx||bj>=ny) continue; const b=bj*nx+bi; if(M[b]&&lab[b]<0){ lab[b]=id; st.push(b); } } } if(cnt>bestN){bestN=cnt;best=id;} id++; }
+    if(bestN<12) return null;
+    for(let k=0;k<nx*ny;k++) M[k]=lab[k]===best?1:0;
+    { const ext=new Uint8Array(nx*ny), st=[]; for(let i=0;i<nx;i++){ st.push(i,(ny-1)*nx+i); } for(let j=0;j<ny;j++){ st.push(j*nx,j*nx+nx-1); }
+      while(st.length){ const a=st.pop(); if(ext[a]||M[a]) continue; ext[a]=1; const ai=a%nx, aj=(a/nx)|0; if(ai>0) st.push(a-1); if(ai<nx-1) st.push(a+1); if(aj>0) st.push(a-nx); if(aj<ny-1) st.push(a+nx); }
+      for(let k=0;k<nx*ny;k++) if(!ext[k]) M[k]=1; }
+    for(let pass=0;pass<3;pass++){ let ch=0; for(let j=0;j+1<ny;j++) for(let i=0;i+1<nx;i++){ const a=M[j*nx+i],b=M[j*nx+i+1],c2=M[(j+1)*nx+i],d=M[(j+1)*nx+i+1];
+        if(a&&d&&!b&&!c2){ M[j*nx+i+1]=1; ch++; } else if(b&&c2&&!a&&!d){ M[j*nx+i]=1; ch++; } } if(!ch) break; }
+    const edges=new Map(), key=(i,j)=>j*(nx+1)+i, Mk=(i,j)=> i>=0&&j>=0&&i<nx&&j<ny&&M[j*nx+i];
+    for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ if(!M[j*nx+i]) continue;
+      if(!Mk(i,j-1)) edges.set(key(i,j), key(i+1,j)); if(!Mk(i+1,j)) edges.set(key(i+1,j), key(i+1,j+1));
+      if(!Mk(i,j+1)) edges.set(key(i+1,j+1), key(i,j+1)); if(!Mk(i-1,j)) edges.set(key(i,j+1), key(i,j)); }
+    if(!edges.size) return null;
+    const st0=edges.keys().next().value, poly=[]; let cur=st0, guard=0;
+    while(guard++<edges.size+2){ poly.push(cur); const n2=edges.get(cur); if(n2===undefined) return null; cur=n2; if(cur===st0) break; }
+    if(cur!==st0 || poly.length<8 || poly.length<edges.size*0.9) return null;
+    let CX=poly.map(k=>x0+(k%(nx+1))*g-g/2), CY=poly.map(k=>y0+Math.floor(k/(nx+1))*g-g/2);
+    for(let it=0;it<4;it++){ const ax2=CX.slice(), ay2=CY.slice(), K=CX.length; for(let i=0;i<K;i++){ CX[i]=(ax2[(i+K-1)%K]+2*ax2[i]+ax2[(i+1)%K])/4; CY[i]=(ay2[(i+K-1)%K]+2*ay2[i]+ay2[(i+1)%K])/4; } }
+    const RX=[], RY=[]; { let acc=sp; for(let i=0;i<CX.length;i++){ const j=(i+1)%CX.length, l=Math.hypot(CX[j]-CX[i],CY[j]-CY[i]); acc+=l; if(acc>=sp){ RX.push(CX[i]); RY.push(CY[i]); acc=0; } } }
+    if(RX.length<6) return null;
+    return [RX,RY];
+  };
+  let aL=0; for(let i=0;i<m;i++){ const j=(i+1)%m; aL+=X[i]*Y[j]-X[j]*Y[i]; }
+  const sgn=aL>0?1:-1;
+  const orient=(R)=>{ let a=0; const K=R[0].length; for(let i=0;i<K;i++){ const j=(i+1)%K; a+=R[0][i]*R[1][j]-R[0][j]*R[1][i]; } if((a>0)!==(aL>0)){ R[0].reverse(); R[1].reverse(); } return R; };
+  // iç içe halkalar: ilk halka ~1 mm içerde, son halka 'off' kadar
+  const sp=Math.max(e0*1.3, g*1.5);
+  const nR=Math.max(1, Math.min(8, Math.round(off/Math.max(0.8, 2*g)))), dists=[]; for(let k=1;k<=nR;k++) dists.push(off*k/nR);
+  const RINGS=[]; for(const d of dists){ const R=contourAt(d, sp*(1+0.25*RINGS.length)); if(!R) return null; RINGS.push(orient(R)); }
+  // yükseklikler: kenar halkası yüksekliğinden içe doğru ortalamaya yaklaşır
+  let hm=0; for(let j=0;j<m;j++) hm+=H[j]; hm/=m;
+  const idw=(x,y)=>{ let w=0,hh=0; for(let j=0;j<m;j++){ const d=(x-X[j])**2+(y-Y[j])**2+1e-9, ww=1/(d*d); w+=ww; hh+=ww*H[j]; } return hh/w; };
+  const nv0=P.length/3, extra=[c[0],c[1],c[2]];
+  const add=(x,y,h)=>{ extra.push(c[0]+x*u[0]+y*v[0]+h*n[0], c[1]+x*u[1]+y*v[1]+h*n[1], c[2]+x*u[2]+y*v[2]+h*n[2]); return nv0+extra.length/3-1; };
+  const ringIds=RINGS.map((R,k)=>{ const t=(k+1)/nR, f=(1-t)+t*flatK; return R[0].map((x,i)=>{ const y=R[1][i]; return add(x,y, hm+(idw(x,y)-hm)*f); }); });
+  // en içteki halkanın içi: earcut + iç noktalar + Delaunay
+  const RX=RINGS.at(-1)[0], RY=RINGS.at(-1)[1], K=RX.length;
+  const spI=Math.max(sp, Math.sqrt(W*Hh*0.8/1500)), SX=[],SY=[], hs=spI*Math.sqrt(3)/2;
+  const inC=(x,y)=>{ let r=false; for(let i=0,j=K-1;i<K;j=i++){ if((RY[i]>y)!==(RY[j]>y) && x<(RX[j]-RX[i])*(y-RY[i])/(RY[j]-RY[i])+RX[i]) r=!r; } return r; };
+  const cd2=(x,y)=>{ let b=1e300; for(let i=0;i<K;i++){ const j=(i+1)%K, dx=RX[j]-RX[i], dy=RY[j]-RY[i], L=dx*dx+dy*dy||1; let t=((x-RX[i])*dx+(y-RY[i])*dy)/L; t=t<0?0:t>1?1:t; const ex=RX[i]+t*dx-x, ey=RY[i]+t*dy-y; b=Math.min(b,ex*ex+ey*ey); } return b; };
+  for(let r=0, y=mny; y<mxy; y+=hs, r++) for(let x=mnx+(r%2?spI/2:0); x<mxx; x+=spI){ if(inC(x,y) && cd2(x,y)>=(0.6*spI)**2){ SX.push(x); SY.push(y); if(SX.length>6000) return null; } }
+  const fx=RX.slice(), fy=RY.slice(), flat2=[]; for(let i=0;i<K;i++) flat2.push(RX[i],RY[i]);
+  const t0=earcut(flat2); if(t0.length/3!==K-2) return null;
+  const cr=(a,b,d)=>(fx[b]-fx[a])*(fy[d]-fy[a])-(fy[b]-fy[a])*(fx[d]-fx[a]);
+  const T2=[]; for(let i=0;i<t0.length;i+=3){ let x=t0[i],y=t0[i+1],z=t0[i+2]; if(cr(x,y,z)<0){const w=y;y=z;z=w;} T2.push(x,y,z); }
+  for(let i=0;i<SX.length;i++){ const x=SX[i], y=SY[i], vi=fx.length; let hit=-1;
+    for(let f=0;f<T2.length;f+=3){ const A=T2[f],B=T2[f+1],C=T2[f+2]; const w0=(fx[B]-fx[A])*(y-fy[A])-(fy[B]-fy[A])*(x-fx[A]), w1=(fx[C]-fx[B])*(y-fy[B])-(fy[C]-fy[B])*(x-fx[B]), w2=(fx[A]-fx[C])*(y-fy[C])-(fy[A]-fy[C])*(x-fx[C]); const e=cr(A,B,C)*0.02; if(w0>e&&w1>e&&w2>e){ hit=f; break; } }
+    if(hit<0) continue; fx.push(x); fy.push(y); const A=T2[hit],B=T2[hit+1],C=T2[hit+2]; T2[hit+2]=vi; T2.push(B,C,vi, C,A,vi); }
+  const incirc=(a,b,c2,d)=>{ const ax=fx[a]-fx[d],ay=fy[a]-fy[d],bx=fx[b]-fx[d],by=fy[b]-fy[d],cx=fx[c2]-fx[d],cy=fy[c2]-fy[d]; return (ax*ax+ay*ay)*(bx*cy-cx*by)-(bx*bx+by*by)*(ax*cy-cx*ay)+(cx*cx+cy*cy)*(ax*by-bx*ay); };
+  const ntt=T2.length/3;
+  for(let pass=0;pass<40;pass++){ const E=new Map(), kk=(a,b)=>a<b?a*1e6+b:b*1e6+a; let fl=0; const used=new Uint8Array(ntt);
+    for(let f=0;f<ntt;f++) for(let k=0;k<3;k++){ const h=kk(T2[f*3+k],T2[f*3+(k+1)%3]); const l=E.get(h); if(l) l.push(f); else E.set(h,[f]); }
+    for(const fs of E.values()){ if(fs.length!==2) continue; const [f,g2]=fs; if(used[f]||used[g2]) continue; const tf=[T2[f*3],T2[f*3+1],T2[f*3+2]], tg=[T2[g2*3],T2[g2*3+1],T2[g2*3+2]];
+      let k=0; for(;k<3;k++){ const a=tf[k],b=tf[(k+1)%3]; if(tg.includes(a)&&tg.includes(b)) break; } if(k===3) continue;
+      const a=tf[k],b=tf[(k+1)%3],c2=tf[(k+2)%3],d=tg.find(x=>x!==a&&x!==b); if(!(incirc(a,b,c2,d)>1e-12)) continue; if(!(cr(c2,a,d)>0&&cr(d,b,c2)>0)) continue; if(E.has(kk(c2,d))) continue;
+      T2[f*3]=c2;T2[f*3+1]=a;T2[f*3+2]=d; T2[g2*3]=d;T2[g2*3+1]=b;T2[g2*3+2]=c2; used[f]=used[g2]=1; fl++; }
+    if(!fl) break; }
+  const innerIds=ringIds.at(-1), fid=(i)=> i<K ? innerIds[i] : add(fx[i],fy[i], hm+(idw(fx[i],fy[i])-hm)*flatK);
+  const idMap=new Map(); const gid=(i)=>{ let r=idMap.get(i); if(r===undefined){ r=fid(i); idMap.set(i,r); } return r; };
+  const tri=[];
+  for(let i=0;i<T2.length;i+=3){ const a=gid(T2[i]),b=gid(T2[i+1]),d=gid(T2[i+2]); if(sgn>0) tri.push(a,b,d); else tri.push(a,d,b); }
+  // halkaları dışarıdan içeri sırayla dik (3B mesafeyle eşleştir)
+  const V=(i)=> i<nv0 ? [P[i*3],P[i*3+1],P[i*3+2]] : [extra[(i-nv0)*3],extra[(i-nv0)*3+1],extra[(i-nv0)*3+2]];
+  const push=(a,b,d)=>{ tri.push(a,b,d); return true; };   // dikiş sırası yönü zaten doğru verir (dış kenar a→a1, iç kenar b1→b)
+  let A=q.slice(); for(const B of ringIds){ if(!zip83(A,B,V,push)) return null; A=B; }
+  return {tri:Uint32Array.from(tri), extra:Float64Array.from(extra)};
+}
+function capLift85single(P, q, pts, c, n, earcut, offK, flatK=1){
+  const m=pts.length; if(m<8||!earcut) return null;
+  let ax=Math.abs(n[0])<0.9?[1,0,0]:[0,1,0];
+  const u=[n[1]*ax[2]-n[2]*ax[1],n[2]*ax[0]-n[0]*ax[2],n[0]*ax[1]-n[1]*ax[0]], ul=Math.hypot(...u); u[0]/=ul;u[1]/=ul;u[2]/=ul;
+  const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+  const X=new Float64Array(m),Y=new Float64Array(m),H=new Float64Array(m);
+  let e0=0; for(let i=0;i<m;i++){ const d=[pts[i][0]-c[0],pts[i][1]-c[1],pts[i][2]-c[2]]; X[i]=d[0]*u[0]+d[1]*u[1]+d[2]*u[2]; Y[i]=d[0]*v[0]+d[1]*v[1]+d[2]*v[2]; H[i]=d[0]*n[0]+d[1]*n[1]+d[2]*n[2]; }
+  for(let i=0;i<m;i++){ const j=(i+1)%m; e0+=Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1],pts[i][2]-pts[j][2]); } e0/=m;
+  let mnx=1e300,mny=1e300,mxx=-1e300,mxy=-1e300; for(let i=0;i<m;i++){ mnx=Math.min(mnx,X[i]);mxx=Math.max(mxx,X[i]);mny=Math.min(mny,Y[i]);mxy=Math.max(mxy,Y[i]); }
+  const W=mxx-mnx, Hh=mxy-mny; if(!(W>0&&Hh>0)) return null;
+  const g=Math.max(e0*0.8, Math.sqrt(W*Hh/40000)), off=Math.max(1.2, 2.5*e0, 2*g)*offK;   // ızgara ve şerit genişliği (mm)
+  const nx=Math.ceil(W/g)+3, ny=Math.ceil(Hh/g)+3, x0=mnx-g, y0=mny-g;
+  // içerde ve kenardan en az 'off' uzak hücreler (çift-tek kuralı küçük üst üste binmeleri yutar)
+  const inside=(x,y)=>{ let r=false; for(let i=0,j=m-1;i<m;j=i++){ if((Y[i]>y)!==(Y[j]>y) && x<(X[j]-X[i])*(y-Y[i])/(Y[j]-Y[i])+X[i]) r=!r; } return r; };
+  const segd2=(x,y)=>{ let b=1e300; for(let i=0;i<m;i++){ const j=(i+1)%m, dx=X[j]-X[i], dy=Y[j]-Y[i], L=dx*dx+dy*dy||1; let t=((x-X[i])*dx+(y-Y[i])*dy)/L; t=t<0?0:t>1?1:t; const ex=X[i]+t*dx-x, ey=Y[i]+t*dy-y, d=ex*ex+ey*ey; if(d<b) b=d; } return b; };
+  const M=new Uint8Array(nx*ny), off2=off*off;
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ const x=x0+i*g, y=y0+j*g; if(inside(x,y) && segd2(x,y)>=off2) M[j*nx+i]=1; }
+  // en büyük bağlı bölge
+  const lab=new Int32Array(nx*ny).fill(-1); let best=-1,bestN=0,id=0;
+  for(let k=0;k<nx*ny;k++){ if(!M[k]||lab[k]>=0) continue; const st=[k]; lab[k]=id; let cnt=0; while(st.length){ const a=st.pop(); cnt++; const ai=a%nx, aj=(a/nx)|0; for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const bi=ai+di,bj=aj+dj; if(bi<0||bj<0||bi>=nx||bj>=ny) continue; const b=bj*nx+bi; if(M[b]&&lab[b]<0){ lab[b]=id; st.push(b); } } } if(cnt>bestN){bestN=cnt;best=id;} id++; }
+  if(bestN<12) return null;
+  for(let k=0;k<nx*ny;k++) M[k]=lab[k]===best?1:0;
+  // delik doldur (dıştan taşma ile)
+  { const ext=new Uint8Array(nx*ny), st=[]; for(let i=0;i<nx;i++){ st.push(i, (ny-1)*nx+i); } for(let j=0;j<ny;j++){ st.push(j*nx, j*nx+nx-1); }
+    while(st.length){ const a=st.pop(); if(ext[a]||M[a]) continue; ext[a]=1; const ai=a%nx, aj=(a/nx)|0; if(ai>0) st.push(a-1); if(ai<nx-1) st.push(a+1); if(aj>0) st.push(a-nx); if(aj<ny-1) st.push(a+nx); }
+    for(let k=0;k<nx*ny;k++) if(!ext[k]) M[k]=1; }
+  // çapraz değen hücreleri birleştir (kontur tek ve düzgün çıksın)
+  for(let pass=0;pass<3;pass++){ let ch=0; for(let j=0;j+1<ny;j++) for(let i=0;i+1<nx;i++){ const a=M[j*nx+i],b=M[j*nx+i+1],c2=M[(j+1)*nx+i],d=M[(j+1)*nx+i+1];
+      if(a&&d&&!b&&!c2){ M[j*nx+i+1]=1; ch++; } else if(b&&c2&&!a&&!d){ M[j*nx+i]=1; ch++; } } if(!ch) break; }
+  // dış kontur: hücre kenarlarını izle (dolu hücrenin boş komşusuna bakan kenarları), saat yönü tersi
+  const edges=new Map(), key=(i,j)=>j*(nx+1)+i, Mk=(i,j)=> i>=0&&j>=0&&i<nx&&j<ny&&M[j*nx+i];
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ if(!M[j*nx+i]) continue;
+    if(!Mk(i,j-1)) edges.set(key(i,j), key(i+1,j)); if(!Mk(i+1,j)) edges.set(key(i+1,j), key(i+1,j+1));
+    if(!Mk(i,j+1)) edges.set(key(i+1,j+1), key(i,j+1)); if(!Mk(i-1,j)) edges.set(key(i,j+1), key(i,j)); }
+  if(!edges.size) return null;
+  const st0=edges.keys().next().value, poly=[]; let cur=st0, guard=0;
+  while(guard++<edges.size+2){ poly.push(cur); const nx2=edges.get(cur); if(nx2===undefined) return null; cur=nx2; if(cur===st0) break; }
+  if(cur!==st0 || poly.length<8) return null;
+  // köşe noktalarını yumuşat ve seyrelt
+  let CX=poly.map(k=>x0+(k%(nx+1))*g-g/2), CY=poly.map(k=>y0+Math.floor(k/(nx+1))*g-g/2);
+  for(let it=0;it<4;it++){ const ax2=CX.slice(), ay2=CY.slice(), K=CX.length; for(let i=0;i<K;i++){ CX[i]=(ax2[(i+K-1)%K]+2*ax2[i]+ax2[(i+1)%K])/4; CY[i]=(ay2[(i+K-1)%K]+2*ay2[i]+ay2[(i+1)%K])/4; } }
+  const sp=Math.max(e0*1.3, g*1.5), RX=[], RY=[]; { let acc=sp; for(let i=0;i<CX.length;i++){ const j=(i+1)%CX.length, l=Math.hypot(CX[j]-CX[i],CY[j]-CY[i]); acc+=l; if(acc>=sp){ RX.push(CX[i]); RY.push(CY[i]); acc=0; } } }
+  const K=RX.length; if(K<6) return null;
+  // halka ile kontur aynı yönde olmalı
+  let aL=0; for(let i=0;i<m;i++){ const j=(i+1)%m; aL+=X[i]*Y[j]-X[j]*Y[i]; }
+  let aC=0; for(let i=0;i<K;i++){ const j=(i+1)%K; aC+=RX[i]*RY[j]-RX[j]*RY[i]; }
+  if((aL>0)!==(aC>0)){ RX.reverse(); RY.reverse(); }
+  const sgn=aL>0?1:-1;
+  // iç noktalar
+  const spI=Math.max(sp, Math.sqrt(W*Hh*0.8/1500)), SX=[],SY=[], hs=spI*Math.sqrt(3)/2;
+  const inC=(x,y)=>{ let r=false; for(let i=0,j=K-1;i<K;j=i++){ if((RY[i]>y)!==(RY[j]>y) && x<(RX[j]-RX[i])*(y-RY[i])/(RY[j]-RY[i])+RX[i]) r=!r; } return r; };
+  const cd2=(x,y)=>{ let b=1e300; for(let i=0;i<K;i++){ const j=(i+1)%K, dx=RX[j]-RX[i], dy=RY[j]-RY[i], L=dx*dx+dy*dy||1; let t=((x-RX[i])*dx+(y-RY[i])*dy)/L; t=t<0?0:t>1?1:t; const ex=RX[i]+t*dx-x, ey=RY[i]+t*dy-y; b=Math.min(b,ex*ex+ey*ey); } return b; };
+  for(let r=0, y=mny; y<mxy; y+=hs, r++) for(let x=mnx+(r%2?spI/2:0); x<mxx; x+=spI){ if(inC(x,y) && cd2(x,y)>=(0.6*spI)**2){ SX.push(x); SY.push(y); if(SX.length>6000) return null; } }
+  // iç kapak: earcut + nokta ekleme + Delaunay
+  const fx=RX.slice(), fy=RY.slice(), flat=[]; for(let i=0;i<K;i++) flat.push(RX[i],RY[i]);
+  const t0=earcut(flat); if(t0.length/3!==K-2) return null;
+  const cr=(a,b,d)=>(fx[b]-fx[a])*(fy[d]-fy[a])-(fy[b]-fy[a])*(fx[d]-fx[a]);
+  const T2=[]; for(let i=0;i<t0.length;i+=3){ let x=t0[i],y=t0[i+1],z=t0[i+2]; if(cr(x,y,z)<0){const w=y;y=z;z=w;} T2.push(x,y,z); }
+  for(let i=0;i<SX.length;i++){ const x=SX[i], y=SY[i], vi=fx.length; let hit=-1;
+    for(let f=0;f<T2.length;f+=3){ const A=T2[f],B=T2[f+1],C=T2[f+2]; const w0=(fx[B]-fx[A])*(y-fy[A])-(fy[B]-fy[A])*(x-fx[A]), w1=(fx[C]-fx[B])*(y-fy[B])-(fy[C]-fy[B])*(x-fx[B]), w2=(fx[A]-fx[C])*(y-fy[C])-(fy[A]-fy[C])*(x-fx[C]); const e=cr(A,B,C)*0.02; if(w0>e&&w1>e&&w2>e){ hit=f; break; } }
+    if(hit<0) continue; fx.push(x); fy.push(y); const A=T2[hit],B=T2[hit+1],C=T2[hit+2]; T2[hit+2]=vi; T2.push(B,C,vi, C,A,vi); }
+  const incirc=(a,b,c2,d)=>{ const ax=fx[a]-fx[d],ay=fy[a]-fy[d],bx=fx[b]-fx[d],by=fy[b]-fy[d],cx=fx[c2]-fx[d],cy=fy[c2]-fy[d]; return (ax*ax+ay*ay)*(bx*cy-cx*by)-(bx*bx+by*by)*(ax*cy-cx*ay)+(cx*cx+cy*cy)*(ax*by-bx*ay); };
+  const ntt=T2.length/3;
+  for(let pass=0;pass<40;pass++){ const E=new Map(), kk=(a,b)=>a<b?a*1e6+b:b*1e6+a; let fl=0; const used=new Uint8Array(ntt);
+    for(let f=0;f<ntt;f++) for(let k=0;k<3;k++){ const h=kk(T2[f*3+k],T2[f*3+(k+1)%3]); const l=E.get(h); if(l) l.push(f); else E.set(h,[f]); }
+    for(const fs of E.values()){ if(fs.length!==2) continue; const [f,g2]=fs; if(used[f]||used[g2]) continue; const tf=[T2[f*3],T2[f*3+1],T2[f*3+2]], tg=[T2[g2*3],T2[g2*3+1],T2[g2*3+2]];
+      let k=0; for(;k<3;k++){ const a=tf[k],b=tf[(k+1)%3]; if(tg.includes(a)&&tg.includes(b)) break; } if(k===3) continue;
+      const a=tf[k],b=tf[(k+1)%3],c2=tf[(k+2)%3],d=tg.find(x=>x!==a&&x!==b); if(!(incirc(a,b,c2,d)>1e-12)) continue; if(!(cr(c2,a,d)>0&&cr(d,b,c2)>0)) continue; if(E.has(kk(c2,d))) continue;
+      T2[f*3]=c2;T2[f*3+1]=a;T2[f*3+2]=d; T2[g2*3]=d;T2[g2*3+1]=b;T2[g2*3+2]=c2; used[f]=used[g2]=1; fl++; }
+    if(!fl) break; }
+  // yükseklik: halkanın yüksekliğinden yumuşak (IDW)
+  const nv0=P.length/3, extra=[c[0],c[1],c[2]], NI=fx.length;
+  let hm=0; for(let j=0;j<m;j++) hm+=H[j]; hm/=m;   // iç kapak: ortalama yükseklik ile halka yüksekliği arasında (flat=0 düz)
+  const hAt=(x,y)=>{ let w=0,hh=0; for(let j=0;j<m;j++){ const d=(x-X[j])**2+(y-Y[j])**2+1e-9, ww=1/(d*d); w+=ww; hh+=ww*H[j]; } return hm+(hh/w-hm)*flatK; };
+  for(let i=0;i<NI;i++){ const h=hAt(fx[i],fy[i]); extra.push(c[0]+fx[i]*u[0]+fy[i]*v[0]+h*n[0], c[1]+fx[i]*u[1]+fy[i]*v[1]+h*n[1], c[2]+fx[i]*u[2]+fy[i]*v[2]+h*n[2]); }
+  const gid=(i)=>nv0+1+i;      // iç kapak noktaları (0..K-1 kontur)
+  const tri=[];
+  // iç kapak üçgenleri düzlemde saat yönü tersi; halka yönü saat yönündeyse ters çevir
+  for(let i=0;i<T2.length;i+=3){ const a=gid(T2[i]),b=gid(T2[i+1]),d=gid(T2[i+2]); if(sgn>0) tri.push(a,b,d); else tri.push(a,d,b); }
+  // şerit: gerçek halka (q) ile kontur halkasını dik
+  const P2=new Map(); for(let i=0;i<m;i++) P2.set(q[i],[X[i],Y[i]]); for(let i=0;i<K;i++) P2.set(gid(i),[RX[i],RY[i]]);
+  const V=(i)=> i<nv0 ? [P[i*3],P[i*3+1],P[i*3+2]] : [extra[(i-nv0)*3],extra[(i-nv0)*3+1],extra[(i-nv0)*3+2]];   // 3B mesafeyle dik (dikey kenarlarda doğru eşleşir)
+  const push=(a,b,d)=>{ tri.push(a,b,d); return true; };   // dikiş sırası yönü zaten doğru verir (dış kenar a→a1, iç kenar b1→b)
+  if(!zip83(q.slice(), Array.from({length:K},(_,i)=>gid(i)), V, push)) return null;
+  return {tri:Uint32Array.from(tri), extra:Float64Array.from(extra)};
+}
+// v3.85: izdüşüm yönü seçimi: kesit halkasının kendi üstüne binmediği ilk yön (eğik düzlem, dik yönler, aradaki yönler)
+function capSteiner85(P, q, pts, c, n, earcut){
+  const dirs=[n,[0,0,1],[0,0,-1],[1,0,0],[0,1,0]]; for(const t of [0.3,0.6]) for(const d of [[0,0,1],[1,0,0],[0,1,0]]){ const v=[n[0]*(1-t)+d[0]*t,n[1]*(1-t)+d[1]*t,n[2]*(1-t)+d[2]*t], l=Math.hypot(...v); if(l>0) dirs.push(v.map(x=>x/l)); }
+  for(const d of dirs){ const ok=loopSimple85(pts,c,d); if(!ok) continue; const r=capSteiner83(P,q,pts,c,d,earcut); if(r) return r; }
+  return null;
+}
+function loopSimple85(pts,c,n){
+  let ax=Math.abs(n[0])<0.9?[1,0,0]:[0,1,0];
+  const u=[n[1]*ax[2]-n[2]*ax[1],n[2]*ax[0]-n[0]*ax[2],n[0]*ax[1]-n[1]*ax[0]], ul=Math.hypot(...u); u[0]/=ul;u[1]/=ul;u[2]/=ul;
+  const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]], m=pts.length, X=new Float64Array(m), Y=new Float64Array(m);
+  for(let i=0;i<m;i++){ const d=[pts[i][0]-c[0],pts[i][1]-c[1],pts[i][2]-c[2]]; X[i]=d[0]*u[0]+d[1]*u[1]+d[2]*u[2]; Y[i]=d[0]*v[0]+d[1]*v[1]+d[2]*v[2]; }
+  const cr=(ax,ay,bx,by,cx,cy)=>(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+  // ızgaraya göre hızlı kesişme denetimi
+  let mnx=1e300,mny=1e300,mxx=-1e300,mxy=-1e300; for(let i=0;i<m;i++){ mnx=Math.min(mnx,X[i]);mxx=Math.max(mxx,X[i]);mny=Math.min(mny,Y[i]);mxy=Math.max(mxy,Y[i]); }
+  const G=Math.max(4,Math.round(Math.sqrt(m))), cw=(mxx-mnx)/G||1, ch=(mxy-mny)/G||1, cell=new Map();
+  for(let i=0;i<m;i++){ const j=(i+1)%m, x0=Math.floor((Math.min(X[i],X[j])-mnx)/cw), x1=Math.floor((Math.max(X[i],X[j])-mnx)/cw), y0=Math.floor((Math.min(Y[i],Y[j])-mny)/ch), y1=Math.floor((Math.max(Y[i],Y[j])-mny)/ch);
+    for(let gx=x0;gx<=x1;gx++) for(let gy=y0;gy<=y1;gy++){ const k=gx*100003+gy; let l=cell.get(k); if(!l) cell.set(k,l=[]); l.push(i); } }
+  for(const l of cell.values()) for(let a=0;a<l.length;a++) for(let b=a+1;b<l.length;b++){
+    const i=l[a], k=l[b], j=(i+1)%m, h=(k+1)%m; if(i===k||j===k||h===i) continue;
+    const d1=cr(X[i],Y[i],X[j],Y[j],X[k],Y[k]), d2=cr(X[i],Y[i],X[j],Y[j],X[h],Y[h]), d3=cr(X[k],Y[k],X[h],Y[h],X[i],Y[i]), d4=cr(X[k],Y[k],X[h],Y[h],X[j],Y[j]);
+    if(((d1>0)!==(d2>0)) && ((d3>0)!==(d4>0))) return false;
+  }
+  let ar=0; for(let i=0;i<m;i++){ const j=(i+1)%m; ar+=X[i]*Y[j]-X[j]*Y[i]; } return Math.abs(ar)>1e-9;
+}
 function capSteiner83(P, q, pts, c, n, earcut){
   const m=pts.length; if(m<6||!earcut) return null;
   let ax=Math.abs(n[0])<0.9?[1,0,0]:[0,1,0];
@@ -16618,6 +16858,109 @@ function capSteiner83(P, q, pts, c, n, earcut){
   const ex=Float64Array.from(extra), T=Uint32Array.from(tri);
   capImprove83(P,ex,T,n);
   return {tri:T, extra:ex};
+}
+// v3.85: kesim halkasını adım adım modelin içine yürütür (her adımda en yakın duvardan uzaklaşır ve düzleşir),
+// duvarlardan uzak düzgün bir iç halka elde edilir; iç halka zar örgüsüyle kapanır, halkalar kısa şeritlerle dikilir.
+function capFlow85(P, q, pts, idx){
+  const {THREE,MeshBVH}=libs; if(!THREE||!MeshBVH) return null;
+  const m=pts.length; if(m<6) return null;
+  const nv0=P.length/3;
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(P),3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));
+  let bvh; try{ bvh=new MeshBVH(g); }catch(e){ g.dispose(); return null; }
+  const tgt={}, v3=new THREE.Vector3();
+  const near=(x)=>{ v3.set(x[0],x[1],x[2]); const r=bvh.closestPointToPoint(v3,tgt); return r?[r.point.x,r.point.y,r.point.z,r.distance]:null; };
+  // kenar noktalarının iç yönü (yüzey normalinin tersi)
+  const qi=new Map(); q.forEach((v,i)=>qi.set(v,i)); const N=new Float64Array(m*3);
+  for(let f=0;f<idx.length;f+=3){ const a=idx[f],b=idx[f+1],d=idx[f+2]; if(!qi.has(a)&&!qi.has(b)&&!qi.has(d)) continue;
+    const ux=P[b*3]-P[a*3],uy=P[b*3+1]-P[a*3+1],uz=P[b*3+2]-P[a*3+2],vx=P[d*3]-P[a*3],vy=P[d*3+1]-P[a*3+1],vz=P[d*3+2]-P[a*3+2];
+    const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    for(const x of [a,b,d]){ const i=qi.get(x); if(i!==undefined){ N[i*3]+=nx; N[i*3+1]+=ny; N[i*3+2]+=nz; } } }
+  for(let i=0;i<m;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
+  let per=0; for(let i=0;i<m;i++){ const a=pts[i],b=pts[(i+1)%m]; per+=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]); }
+  const e0=per/m, R=per/(2*Math.PI);
+  const h=Math.max(0.5, Math.min(1.2, 1.5*e0)), Dt=Math.max(2.5, Math.min(6, 0.18*R)), maxSteps=Math.ceil(Dt/h)+4;
+  const resample=(L,sp)=>{ const n=L.length, S=[0]; for(let i=0;i<n;i++){ const a=L[i],b=L[(i+1)%n]; S.push(S[i]+Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])); }
+    const tot=S[n], k=Math.max(8,Math.round(tot/sp)), out=[]; let s0=0;
+    for(let j=0;j<k;j++){ const u=tot*j/k; while(s0<n-1&&S[s0+1]<u) s0++; const a=L[s0],b=L[(s0+1)%n],w=(S[s0+1]-S[s0])||1,f=(u-S[s0])/w; out.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f]); }
+    return out; };
+  const smooth=(L,lam,it)=>{ const n=L.length; for(let t=0;t<it;t++){ const o=L.map(x=>x.slice()); for(let i=0;i<n;i++){ const a=o[(i+n-1)%n], b=o[(i+1)%n]; for(let k=0;k<3;k++) L[i][k]=o[i][k]+lam*((a[k]+b[k])/2-o[i][k]); } } return L; };
+  const loops=[]; let cur=pts.map(x=>x.slice());
+  for(let s=0;s<maxSteps;s++){
+    let nxt=cur.map((x,i)=>{ let dir;
+      if(s===0){ dir=[-N[i*3],-N[i*3+1],-N[i*3+2]]; }
+      else { const c=near(x); if(!c) return x.slice(); const d=[x[0]-c[0],x[1]-c[1],x[2]-c[2]], l=Math.hypot(...d); dir= l>1e-6 ? d.map(v=>v/l) : [0,0,0]; }
+      return [x[0]+dir[0]*h, x[1]+dir[1]*h, x[2]+dir[2]*h]; });
+    smooth(nxt, 0.5, 2);
+    nxt=resample(nxt, Math.max(e0*1.2, h*(0.9+0.15*s)));
+    // hâlâ içerde mi (en yakın noktaya uzaklık artmalı); geriye düşen nokta varsa dur
+    let ok=0, dsum=0; for(const x of nxt){ const c=near(x); if(c){ dsum+=c[3]; if(c[3]>=Math.min(h*(s+1)*0.45, Dt*0.5)) ok++; } }
+    if(ok<nxt.length*0.97 && s>0) break;
+    loops.push(nxt); cur=nxt;
+    if(dsum/nxt.length>=Dt) break;
+  }
+  g.dispose();
+  if(!loops.length) return null;
+  // halkaların noktaları ek nokta olarak
+  const extra=[]; const ids=loops.map(L=>L.map(x=>{ extra.push(x[0],x[1],x[2]); return nv0+extra.length/3-1; }));
+  const V=(i)=> i<nv0 ? [P[i*3],P[i*3+1],P[i*3+2]] : [extra[(i-nv0)*3],extra[(i-nv0)*3+1],extra[(i-nv0)*3+2]];
+  const tri=[], push=(a,b,d)=>{ tri.push(a,b,d); return true; };
+  let A=q.slice(); for(const B of ids){ if(!zip83(A,B,V,push)) return null; A=B; }
+  // en içteki halkayı zar örgüsüyle kapat
+  const inner=loops.at(-1), P2=new Float64Array(P.length+extra.length); P2.set(P); P2.set(extra,P.length);
+  let c=[0,0,0]; for(const x of inner){ c[0]+=x[0]; c[1]+=x[1]; c[2]+=x[2]; } c=c.map(v=>v/inner.length);
+  const dcs=capDisc85(P2, ids.at(-1), inner, c, null); if(!dcs||!dcs.length) return null;
+  const out=[];
+  for(const dc of dcs){ const ex=new Float64Array(extra.length+dc.extra.length); ex.set(extra); ex.set(dc.extra,extra.length); const T=new Uint32Array(tri.length+dc.tri.length); T.set(tri); T.set(dc.tri,tri.length); out.push({tri:T, extra:ex}); }
+  return out;
+}
+// v3.85: herhangi bir (düzlemsel olmayan, içbükey, kıvrımlı) kesit halkası için kapak: halka bir diskin kenarına yayılır,
+// disk halkalarla örülür, iç noktalar sabun zarı gibi gerilerek (Laplace) yerleşir. Düzleme izdüşüm yok, katlanma olmaz.
+function capDisc85(P, q, pts, c, idx){
+  const m=pts.length; if(m<6) return null;
+  // kenar noktalarının yüzey normali (içeri itmek için)
+  const qi=new Map(); q.forEach((v,i)=>qi.set(v,i)); const N=new Float64Array(m*3);
+  if(idx) for(let f=0;f<idx.length;f+=3){ const a=idx[f],b=idx[f+1],d=idx[f+2]; if(!qi.has(a)&&!qi.has(b)&&!qi.has(d)) continue;
+    const ux=P[b*3]-P[a*3],uy=P[b*3+1]-P[a*3+1],uz=P[b*3+2]-P[a*3+2],vx=P[d*3]-P[a*3],vy=P[d*3+1]-P[a*3+1],vz=P[d*3+2]-P[a*3+2];
+    const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    for(const x of [a,b,d]){ const i=qi.get(x); if(i!==undefined){ N[i*3]+=nx; N[i*3+1]+=ny; N[i*3+2]+=nz; } } }
+  for(let i=0;i<m;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
+  const L=[0]; for(let i=0;i<m;i++){ const a=pts[i],b=pts[(i+1)%m]; L.push(L[i]+Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])); }
+  const per=L[m]; if(!(per>0)) return null;
+  const e0=per/m, R=per/(2*Math.PI);          // diskin yarıçapı (mm ölçeğinde)
+  const sMax=Math.max(e0, R/26);
+  const nv0=P.length/3, X2=[], Y2=[], ids=[];  // 2B disk koordinatları (boyut: mm)
+  for(let i=0;i<m;i++){ const t=2*Math.PI*L[i]/per; X2.push(R*Math.cos(t)); Y2.push(R*Math.sin(t)); ids.push(q[i]); }
+  const pos3=[];                                // yeni noktaların 3B konumları (başlangıç: merkeze doğru doğrusal)
+  const V2=(i)=>{ const k=i<nv0? ids.indexOf(i) : -1; return null; };
+  // halkalar
+  const map2=new Map(); for(let i=0;i<m;i++) map2.set(q[i],[X2[i],Y2[i]]);
+  const extra=[c[0],c[1],c[2]], ci=nv0; map2.set(ci,[0,0]);
+  const rings=[], pin=new Set(); let rr=R, sp=Math.min(e0,sMax);
+  while(true){ sp=Math.min(sMax,sp*1.3); rr-=sp; if(rr<0.6*sp) break; const k=Math.max(3,Math.round(2*Math.PI*rr/sp)); const ring=[];
+    for(let j=0;j<k;j++){ const t=2*Math.PI*j/k, x=rr*Math.cos(t), y=rr*Math.sin(t), id=nv0+extra.length/3;
+      // başlangıç: aynı açıdaki kenar noktası ile merkez arası
+      const u=t/(2*Math.PI)*per; let s0=0; while(s0<m-1&&L[s0+1]<u) s0++; const a=pts[s0],b=pts[(s0+1)%m],w=(L[s0+1]-L[s0])||1,f=(u-L[s0])/w, bx=a[0]+(b[0]-a[0])*f, by=a[1]+(b[1]-a[1])*f, bz=a[2]+(b[2]-a[2])*f, g=rr/R;
+      let ox=0,oy=0,oz=0; const rk=rings.length; if(idx && rk<3){ const dep=Math.min(R-rr, 2.5*e0)*(rk<2?0.9:0.5); ox=-N[s0*3]*dep; oy=-N[s0*3+1]*dep; oz=-N[s0*3+2]*dep; pin.add(id); }
+      extra.push(c[0]+(bx-c[0])*g+ox, c[1]+(by-c[1])*g+oy, c[2]+(bz-c[2])*g+oz); map2.set(id,[x,y]); ring.push(id); }
+    rings.push(ring); if(rings.length>60) break; }
+  const tri=[]; const d2=(x,y)=>{ const a=map2.get(x),b=map2.get(y); return (a[0]-b[0])**2+(a[1]-b[1])**2; };
+  const ccw=(a,b,d)=>{ const A=map2.get(a),B=map2.get(b),D=map2.get(d); return (B[0]-A[0])*(D[1]-A[1])-(B[1]-A[1])*(D[0]-A[0]); };
+  const push=(a,b,d)=>{ const o=ccw(a,b,d); if(o>0) tri.push(a,b,d); else if(o<0) tri.push(a,d,b); else return false; return true; };
+  const V=(i)=>{ const a=map2.get(i); return [a[0],a[1],0]; };
+  let A=q.slice(); for(const B of rings){ if(!zip83(A,B,V,push)) return null; A=B; }
+  for(let i=0;i<A.length;i++) if(!push(A[i],A[(i+1)%A.length],ci)) return null;
+  // sabun zarı: iç noktaları komşularının ortalamasına çek (kenar sabit)
+  const ex=Float64Array.from(extra), nIn=ex.length/3, nb=Array.from({length:nIn},()=>new Set());
+  for(let i=0;i<tri.length;i+=3) for(let k=0;k<3;k++){ const a=tri[i+k],b=tri[i+(k+1)%3]; if(a>=nv0) nb[a-nv0].add(b); if(b>=nv0) nb[b-nv0].add(a); }
+  const NB=nb.map(s=>[...s]), G=(i,k)=> i<nv0 ? P[i*3+k] : ex[(i-nv0)*3+k];
+  const T=Uint32Array.from(tri), cone=Float64Array.from(ex), out=[];
+  const iters=Math.min(600, 4*(rings.length+2)**2);
+  for(let it=0;it<iters;it++) for(let v=0;v<nIn;v++){ const l=NB[v]; if(!l.length||pin.has(nv0+v)) continue; for(let k=0;k<3;k++){ let s=0; for(const u of l) s+=G(u,k); ex[v*3+k]=s/l.length; } }
+  // sırayla denenecek kapaklar: tam gerilmiş zar, zar ile koni arası, merkeze doğru koni (eğik halkada zar dışarı taşabilir)
+  out.push({tri:T, extra:ex});
+  for(const w of [0.5, 0.2]){ const e=new Float64Array(ex.length); for(let i=0;i<e.length;i++) e[i]=cone[i]+(ex[i]-cone[i])*w; out.push({tri:T, extra:e}); }
+  out.push({tri:T, extra:cone});
+  return out;
 }
 // iki kapalı halkayı (dış A, iç B, aynı yönde) üçgenlerle diker
 function zip83(A,B,V,push){
@@ -16816,6 +17159,38 @@ async function polishCut83(r,ctx){
   }catch(e){ if(e instanceof CancelError) throw e; console.warn('iğne temizliği',e); }
   return r;
 }
+// v3.85: "Tam boyadığım yerden" için ilk yöntem: boya sınırı yumuşatılır (testere dişi gider, çizgi boyaya ~1 mm yakın kalır),
+// kesim bu pürüzsüz çizgiden üçgenlerin içinden geçer, kırıntı adacıklar ana parçaya katılır, kapak düzgün örgüyle örülür.
+async function smoothIsoCut85(p, rs, ctx) {
+  const S = p._S; if (!S || !p._nb || p.open) return null;
+  const idx = S.idx, P = S.P || p.mesh.pos, nv = P.length / 3, nt = idx.length / 3;
+  const me = Math.max(S.me || 0.5, 1e-3), w = Number($('brushWidthFix')?.value || 2);
+  const radius = Math.max(1.3 * me, 0.5 * w);   // Hafif 0,5 mm · Normal 1 mm · Güçlü 1,75 mm (en az 1,3 kenar)
+  ctx.step('Boya sınırı yumuşatılıyor', 0.12); await ctx.tick();
+  const fld = Float64Array.from(smoothRegionField({ ...S, P }, rs, radius));
+  // kırıntı adaları: artı ve eksi taraflarda en büyük bağlı parça dışındakileri karşı tarafa çevir
+  const { start, list } = vertexNeighbors({ ...S, P });
+  for (const sg of [1, -1]) {
+    const comp = new Int32Array(nv).fill(-1), sizes = []; let id = 0;
+    for (let v = 0; v < nv; v++) {
+      if (comp[v] >= 0 || !(fld[v] * sg > 0)) continue;
+      const q = [v]; comp[v] = id; let n = 0;
+      while (q.length) { const a = q.pop(); n++; for (let j = start[a]; j < start[a + 1]; j++) { const b = list[j]; if (comp[b] < 0 && fld[b] * sg > 0) { comp[b] = id; q.push(b); } } }
+      sizes.push(n); id++;
+    }
+    if (sizes.length < 2) continue;
+    let big = 0; for (let i = 1; i < sizes.length; i++) if (sizes[i] > sizes[big]) big = i;
+    for (let v = 0; v < nv; v++) if (comp[v] >= 0 && comp[v] !== big) fld[v] = -sg * 0.05;
+  }
+  let pos = 0, neg = 0; for (let v = 0; v < nv; v++) { if (fld[v] > 0) pos++; else if (fld[v] < 0) neg++; }
+  if (!pos || !neg) return null;
+  ctx.step('Pürüzsüz çizgiden kesiliyor', 0.35); await ctx.tick();
+  const data = splitByField({ ...S, P, iso85: true }, fld, rs, true); if (!data) return null;
+  const target = { mesh: p.mesh, _S: data, _nb: await buildFaceNb(data, ctx), polygon6: true, iso85: true };
+  const r = await brushSharedCut(target, data.mask, ctx);
+  if (!r || r.err) return null;
+  r.attempt = 'iso85'; r.polygon6 = true; return r;
+}
 async function curveSplitNow(p, rs, hand = null, copt = null) {
   if (!libs.Manifold) await manifoldReady;
   { const nt = p.mesh.tri.length / 3; if (nt > 1500000) log(`Bu parça ${fmt(nt)} üçgen: kesim birkaç dakika sürebilir. Tarayıcı "Sayfa yanıt vermiyor" derse “Bekle”ye basın, sayfadan çıkmayın.`, 'warn'); }
@@ -16835,6 +17210,7 @@ async function curveSplitNow(p, rs, hand = null, copt = null) {
     }
     if(copt?.exact && SEP.tool==='brush'){
       try{
+        try { const iso = await smoothIsoCut85(p, rs, ctx); if (iso) return await polishCut83(iso, ctx); } catch (e) { if (e instanceof CancelError) throw e; console.warn('yumuşak kesim', e); }
         const mask7=brushRepairMask(p,rs).rs; const poly=await polygonBrush6(p,mask7,ctx)||await polygonBrush6(p,mask7,ctx,true);
         if(poly)return await polishCut83(poly,ctx);
       }catch(e){if(e instanceof CancelError)throw e;console.warn('V6',e)}
@@ -16859,7 +17235,7 @@ async function curveSplitNow(p, rs, hand = null, copt = null) {
   commitPieces(`Çizgiden temiz kesim: ${news.length} parça`, ps);
   if (snap && S.history[S.h]) S.history[S.h].undoPaint = snap;
   const ok = [rest, ...news].every(x => x.diag.healthy);
-  if(copt?.exact && !['trimFlat','trimCurve'].includes(r.attempt))log('Alternatif kesim uygulandı. Kenarı önizlemede kontrol et.','warn');
+  if(copt?.exact && !['trimFlat','trimCurve','iso85'].includes(r.attempt))log('Alternatif kesim uygulandı. Kenarı önizlemede kontrol et.','warn');
   if (r.spikes) log(`Kesimde modelin dışına taşan ${r.spikes} sivri uç / kanat köşesi bulundu ve temizlendi.`, 'ok');
   if (r.spikeFail) log('Bir parçada modelin dışına taşan sivri uç kaldı ama güvenle temizlenemedi; Onarım ile düzeltin ya da kesimi geri alıp çizgiyi biraz kaydırın.', 'warn');
   if (r.attempt === 'plane') log(`Çizgi düzleme yakın (en fazla ${fmt(r.plane.dev, 1)} mm sapma) olduğu için kesik yüz tam düzlemle kesildi: yüz dümdüz, kenarda iğne/kıymık oluşmaz.`, 'ok');
@@ -16868,7 +17244,9 @@ async function curveSplitNow(p, rs, hand = null, copt = null) {
   else if (r.relaxed) log('Kesim pürüzsüz yüzeyle yapıldı; çizginin yanında gövdeye yapışık küçük artıklar kalmış olabilir (ayrı küçük parça çıkarsa silebilir ya da gövdeye birleştirebilirsiniz).', 'warn');
   else if (r.attempt > 1) log(`İlk kesme yüzeyi parçayı tam ayıramadı; ${r.attempt}. denemede çizgiye birebir oturan yüzeyle kesildi.`, 'warn');
   const tj = r.tenons ? (topt.style === 'seam' ? `, ${r.tenons} gizli dikiş (pahlı yuva, ${[...new Set(r.tenonInfo)].join(', ')})` : `, ${r.tenons} geçme birleşim`) : '';
-  if(r.polygon6) log('Çokgen kesim uygulandı','ok');
+  if(r.attempt==='iso85') log('Boyanın yumuşatılmış sınırından kesildi','ok');
+  else if(r.polygon6) log('Çokgen kesim uygulandı','ok');
+  if(r.capTouch) log(`Kesik yüzün ${r.capTouch} üçgeni modelin ince bir duvarına çok yakın geçiyor (dışarıdan görünmez; dilimleyici sorunsuz basar).`,'warn');
   else if(r.attempt==='trimFlat'||r.attempt==='trimCurve')log(r.attempt==='trimFlat'?'Kenar temizlendi. Boya hattına oturan yerel düz kesit kullanıldı.':'Kenar temizlendi. Eğri boya hattı boyunca sivri uçlar süzüldü.','ok');
   else if(r.attempt==='band')log('Kesim hattındaki üçgenler yeniden bölündü. Kenar boya sınırına göre yerel olarak yumuşatıldı.', 'ok');
   else if (copt && copt.exact && r.attempt !== 'paint') log('Kesik yüz boyanın sınırını izliyor; bu yüzden düz olmayabilir. Parçayı tablaya düz oturtmak için “Temiz kesim”i seçin.', 'ok');
@@ -24289,6 +24667,11 @@ _trCache.clear();})();
 // v3.84 Sadeleştirme çevirisi
 (()=>{const EN={"Üçgenler birleştiriliyor (arka planda; İptal çalışır)": "Merging triangles (in the background; Cancel works)"};Object.assign(I18N.en,EN);const K=Object.values(EN);
 const V={"de": ["Dreiecke werden zusammengeführt (im Hintergrund; Abbrechen funktioniert)"], "ru": ["Объединение треугольников (в фоне; отмена работает)"], "zh": ["正在合并三角形（后台进行；可取消）"], "es": ["Uniendo triángulos (en segundo plano; Cancelar funciona)"], "fr": ["Fusion des triangles (en arrière-plan ; Annuler fonctionne)"]};
+for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
+_trCache.clear();})();
+// v3.85 Yumuşak kesim çevirileri
+(()=>{const EN={"Boyanın yumuşatılmış sınırından kesildi": "Cut along the smoothed paint boundary", "Boya sınırı yumuşatılıyor": "Smoothing the paint boundary", "Pürüzsüz çizgiden kesiliyor": "Cutting along the smooth line", "Kesik yüzün # üçgeni modelin ince bir duvarına çok yakın geçiyor (dışarıdan görünmez; dilimleyici sorunsuz basar).": "# triangles of the cut face pass very close to a thin wall of the model (not visible from outside; slicers print it fine)."};Object.assign(I18N.en,EN);const K=Object.values(EN);
+const V={"de": ["Entlang der geglätteten Farbgrenze geschnitten", "Farbgrenze wird geglättet", "Schnitt entlang der glatten Linie", "# Dreiecke der Schnittfläche liegen sehr nah an einer dünnen Wand des Modells (von außen unsichtbar; Slicer drucken es problemlos)."], "ru": ["Разрезано по сглаженной границе покраски", "Сглаживание границы покраски", "Разрез по гладкой линии", "# треугольников поверхности разреза проходят очень близко к тонкой стенке модели (снаружи не видно; слайсер печатает без проблем)."], "zh": ["已沿平滑后的涂色边界切割", "正在平滑涂色边界", "正在沿平滑线切割", "切面有 # 个三角形非常靠近模型的薄壁（外部不可见；切片软件可正常打印）。"], "es": ["Cortado por el límite de pintura suavizado", "Suavizando el límite de pintura", "Cortando por la línea suave", "# triángulos de la cara de corte pasan muy cerca de una pared fina del modelo (no se ve desde fuera; el laminador lo imprime sin problemas)."], "fr": ["Coupé le long de la limite peinte lissée", "Lissage de la limite peinte", "Coupe le long de la ligne lisse", "# triangles de la face de coupe passent très près d’une paroi fine du modèle (invisible de l’extérieur ; le trancheur l’imprime sans souci)."]};
 for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
 _trCache.clear();})();
 // v3.80 İnce fırça çevirileri
