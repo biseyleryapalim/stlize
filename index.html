@@ -2,6 +2,7 @@
 <!--
 STLize v3.86 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
 v3.81: Renk > Desenle boya: 15 yeni desen (ateş, boya sıçratma, akan boya, splash, lav, yıldırım, yıldızlı gece, nebula, karbon fiber, tuğla, sprey, sarmal, batik, sıvı sanat, vitray).
+v3.86: Parçalar listesi Pin ve Mil bölümlerinde de görünür (panelin en üstünde).
 v3.86: Pin bölümüne girince birleşim yüzeyleri kendiliğinden bulunur (mavi yüzey hemen çıkar, Manuel'de tıklayarak pin konur); geri al / ileri al yapınca o adımın pinleri kaybolmaz.
 v3.86: Pin / dübel yerleşimi: pin ve dübel şekli seçilebiliyor — yuvarlak, kare, altıgen, D kesit, artı, yıldız (montajlı pin ve ayrı dübel için; yuva aynı şekilde boşluklu açılır).
 v3.85: Böl > Fırça > "Tam boyadığım yerden" baştan: boyanın testere dişi sınırı önce yumuşatılır, kesim bu pürüzsüz çizgiden üçgenlerin içinden geçer; kesik yüz, çizgi adım adım modelin içine yürütülüp duvarlardan uzakta kapatılarak örülür (yırtmaç, basamaklı etek gibi dik inişlerde ince duvarlara sürtünmez). Kırıntı adacıklar ana parçaya katılır.
@@ -1124,7 +1125,7 @@ html[lang="zh"] body { font-family: system-ui, "PingFang SC", "Microsoft YaHei",
         <div class="help">Kesimi parçanın ekseni boyunca kaydırın (mm). Yeşil alan tam olarak ayrılacak parçadır.</div>
         <div class="row2"><button class="btn" id="btnCutCancel">Vazgeç</button><button class="btn primary" id="btnCutApply">Kes</button></div>
       </section>
-      <section>
+      <section id="partsSec">
         <h2>Parçalar <span class="hint" id="pcount"></span></h2>
         <div class="plist" id="plist"></div>
         <div class="field" id="explRow" style="grid-template-columns:auto 1fr;margin-top:8px"><span title="Parçaları birbirinden açarak gösterir (yalnız görünüm)">Patlat</span><input type="range" id="explRange" min="0" max="100" value="0"></div>
@@ -13243,6 +13244,16 @@ async function requestModule(id) {
   setModule(id);
 }
 function setSub(v) { S.sub = v || ''; if (S.sub) document.body.dataset.sub = S.sub; else delete document.body.dataset.sub; if (typeof renderWorkshops === 'function') renderWorkshops(); }
+// v3.86: tek Parçalar listesi; bulunulan bölümün paneline taşınır (Böl'de yerinde, Pin ve Mil'de panelin en üstünde)
+let _partsHome=null;
+function movePartsSec(id){
+  const sec=$('partsSec'); if(!sec) return;
+  if(!_partsHome){ _partsHome=document.createComment('parts-home'); sec.parentNode.insertBefore(_partsHome, sec); }
+  const host = (id==='pins'||id==='rod') ? document.querySelector(`.mpanel[data-module="${id}"]`) : null;
+  if(host){ if(sec.parentNode!==host) host.insertBefore(sec, host.firstElementChild); }
+  else if(sec.previousSibling!==_partsHome) _partsHome.parentNode.insertBefore(sec, _partsHome.nextSibling);
+  if (typeof renderPieces==='function') renderPieces();
+}
 function setModule(id) {
   if (id === S.module) { if (id === 'color' && typeof ctModeUi === 'function') ctModeUi(); return; }
   // v3.49: Yazı yerleştirilmiş ama uygulanmamışken başka modüle geçilirse yazı sessizce kaybolmasın
@@ -13269,6 +13280,7 @@ function setModule(id) {
   if (wasSculpt && id !== 'sculpt') sculptLeave();
   S.module = id;
   document.body.dataset.module = id;
+  try { movePartsSec(id); } catch (e) {}   // v3.86: Parçalar listesi Böl, Pin ve Mil bölümlerinde görünür
   if (id !== 'color' && S.sub) setSub('');
   if (wasSep) clearCut();
   applySepControls();
