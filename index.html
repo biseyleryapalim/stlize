@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <!--
-STLize v3.85 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+STLize v3.86 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
 v3.81: Renk > Desenle boya: 15 yeni desen (ateş, boya sıçratma, akan boya, splash, lav, yıldırım, yıldızlı gece, nebula, karbon fiber, tuğla, sprey, sarmal, batik, sıvı sanat, vitray).
+v3.86: Pin bölümüne girince birleşim yüzeyleri kendiliğinden bulunur (mavi yüzey hemen çıkar, Manuel'de tıklayarak pin konur); geri al / ileri al yapınca o adımın pinleri kaybolmaz.
+v3.86: Pin / dübel yerleşimi: pin ve dübel şekli seçilebiliyor — yuvarlak, kare, altıgen, D kesit, artı, yıldız (montajlı pin ve ayrı dübel için; yuva aynı şekilde boşluklu açılır).
 v3.85: Böl > Fırça > "Tam boyadığım yerden" baştan: boyanın testere dişi sınırı önce yumuşatılır, kesim bu pürüzsüz çizgiden üçgenlerin içinden geçer; kesik yüz, çizgi adım adım modelin içine yürütülüp duvarlardan uzakta kapatılarak örülür (yırtmaç, basamaklı etek gibi dik inişlerde ince duvarlara sürtünmez). Kırıntı adacıklar ana parçaya katılır.
 v3.84: Çok ağır modelde "Modeli sadeleştir" artık arka planda (ayrı iş parçacığında) çalışıyor: sayfa donmuyor, İptal çalışıyor; sağlık kontrolünde gereksiz bellek ayırma kaldırıldı.
 v3.83: Böl > Fırça > Tam boyadığım yerden: yeni hızlı kesim motoru (V7) alındı; kesik kapağı düzgün üçgenlerle (halkalı örgü + kenar çevirme) örülür, kesim çizgisi köşeye 0,02 mm'den yakın geçiyorsa köşeden geçer (iğne üçgen kalmaz); yeni metinler 6 dile çevrildi.
@@ -1219,6 +1221,8 @@ html[lang="zh"] body { font-family: system-ui, "PingFang SC", "Microsoft YaHei",
         <h2>Pin / dübel yerleşimi <span class="hint">otomatik + manuel</span></h2>
         <div class="seg" id="pinModeSeg"><button data-pinmode="auto" class="on">Otomatik</button><button data-pinmode="manual">Manuel</button></div>
         <div class="field"><label for="pinType">Bağlantı tipi</label><select class="sel" id="pinType"><option value="mounted">Montajlı pin</option><option value="dowel">Ayrı dübel</option><option value="magnet">Mıknatıs yuvası</option><option value="insert">Insert + cıvata (M2–M5)</option></select></div>
+        <div class="field" id="pinShapeRow"><label for="pinShape">Pin / dübel şekli</label><div style="display:flex;gap:8px;align-items:center"><select class="sel" id="pinShape" style="flex:1"><option value="round">Yuvarlak</option><option value="square">Kare</option><option value="hex">Altıgen</option><option value="d">D kesit (tek düz)</option><option value="cross">Artı (+)</option><option value="star">Yıldız</option></select><span id="pinShapeIcon" style="width:30px;height:30px;flex:none"></span></div></div>
+        <div class="help" id="pinShapeHelp" style="margin-top:-4px">Yuvarlak dışındaki şekiller yuvada dönmez; parça her seferinde aynı açıyla oturur. Çap, şeklin karşılıklı düz kenarları arası ölçüdür.</div>
         <div id="pinInsertFields" style="display:none">
           <div class="field"><label for="insSize">Vida ölçüsü</label><select class="sel" id="insSize"><option value="2">M2</option><option value="2.5">M2.5</option><option value="3" selected>M3</option><option value="4">M4</option><option value="5">M5</option></select></div>
           <div class="field"><label for="insHole">Insert deliği çapı (mm)</label><input type="number" id="insHole" value="4" step="0.1" min="1"></div>
@@ -19233,7 +19237,7 @@ function pinSettings() {
   return { autoSize:$('pinAutoSize').checked, type:$('pinType').value, diameter:Math.max(1,+$('pinDiameter').value||6), depth:Math.max(1,+$('pinDepth').value||8),
     dowelLength:Math.max(1,+$('dowelLength').value||15.6), dowelDepthA:Math.max(1,+$('dowelDepthA').value||8), dowelDepthB:Math.max(1,+$('dowelDepthB').value||8),
     clearance:numberInput('pinClearance',0.2,0), wall:numberInput('pinWall',2,0), countMode:$('pinCountMode').value,
-    count:Math.max(1,Math.min(12,Math.round(+$('pinCount').value||3))), maleSide:$('pinMaleSide').value, keyed:$('pinKeyed').checked,
+    count:Math.max(1,Math.min(12,Math.round(+$('pinCount').value||3))), maleSide:$('pinMaleSide').value, keyed:$('pinKeyed').checked, shape:($('pinShape')?.value||'round'),
     labels:$('pinLabels').checked, labelSize:Math.max(2,Math.min(20,+$('pinLabelSize').value||6)), labelDepth:Math.max(.2,Math.min(2,+$('pinLabelDepth').value||.6)) };
 }
 // Mıknatıs yuvası: ayrı dübel yolunu kullanır (iki parçaya cep), ama ölçüler sabit ve dübel STL'i üretilmez
@@ -19302,6 +19306,7 @@ function updatePinUi(){
   $('pinMagnetFields').style.display=mag?'':'none';
   $('pinMountedFields').style.display=(dowel||mag)?'none':''; $('pinDowelFields').style.display=dowel?'':'none'; $('pinCountField').style.display=st.countMode==='manual'?'':'none';
   $('btnPinFlip').style.display=(dowel||mag)?'none':'';
+  { const showS=!mag && st.type!=='insert'; $('pinShapeRow').style.display=showS?'':'none'; $('pinShapeHelp').style.display=showS?'':'none'; $('pinShapeIcon').innerHTML=pinShapeIconSvg(st.shape); }
   for(const id of ['pinDiameter','pinDepth','dowelLength','dowelDepthA','dowelDepthB','pinLabelSize','pinLabelDepth'])$(id).disabled=st.autoSize;
   if(mag){ $('pinTypeInfo').innerHTML='<b>Mıknatıs yuvası</b><br><span class="fitdim">İki parçaya da aynı yerde silindirik cep açılır; mıknatıslar yapıştırılır. Pin / dübel yoktur.</span>';
     $('pinDimInfo').innerHTML=`Mıknatıs Ø ${fmt(st.diameter,1)} × ${fmt(st.depth-(+$('magExtra').value||0),1)} mm → cep Ø ${fmt(st.diameter+2*st.clearance,2)} mm, derinlik ${fmt(st.depth,1)} mm (her parçada) · ${st.countMode==='auto'?'yüzey başına en fazla 3':`adet: ${st.count}`}`; applyLanguage($('pinTypeInfo')); applyLanguage($('pinDimInfo')); return; }
@@ -19541,6 +19546,28 @@ function makeCylinderMesh(center,n,r,len,segments=28){
   for(let i=0;i<segments;i++){const j=(i+1)%segments,b0=i,b1=j,t0=segments+i,t1=segments+j;tri.push(b0,b1,t0,b1,t1,t0,cb,b1,b0,ct,t0,t1);}
   return {pos:Float64Array.from(pos),tri:Uint32Array.from(tri)};
 }
+// v3.86: pin / dübel kesit şekilleri. r = yarı çap (karşılıklı düz kenarlar arası / 2), cl = yuva boşluğu (0 = pin, >0 = yuva).
+// Noktalar düzlemde saat yönü tersi; hepsi merkeze göre yıldız biçimli (kapak merkezden yelpaze ile örülür).
+function pinOutline(shape,r,cl){
+  const P=[], circ=(R,n=40,a0=0)=>{ for(let i=0;i<n;i++){ const a=a0+2*Math.PI*i/n; P.push([R*Math.cos(a),R*Math.sin(a)]); } };
+  if(shape==='square'||shape==='hex'){ const k=shape==='square'?4:6, R=(r+cl)/Math.cos(Math.PI/k); for(let i=0;i<k;i++){ const a=Math.PI/k+2*Math.PI*i/k; P.push([R*Math.cos(a),R*Math.sin(a)]); } return P; }
+  if(shape==='d'){ const R=r+cl, f=0.72*r+cl, n=40; const a1=Math.acos(Math.min(1,f/R));   // x=f'de düz kenar
+    for(let i=0;i<=n;i++){ const a=a1+(2*Math.PI-2*a1)*i/n; P.push([R*Math.cos(a),R*Math.sin(a)]); } return P; }
+  if(shape==='cross'){ const L=r+cl, w=0.36*r+cl; const q=[[L,-w],[L,w],[w,w],[w,L],[-w,L],[-w,w],[-L,w],[-L,-w],[-w,-w],[-w,-L],[w,-L],[w,-w]]; return q; }
+  if(shape==='star'){ const k=5, Ro=1.08*r+1.6*cl, Ri=0.56*r+1.15*cl; for(let i=0;i<2*k;i++){ const a=Math.PI/2+Math.PI*i/k, R=i%2?Ri:Ro; P.push([R*Math.cos(a),R*Math.sin(a)]); } return P; }
+  circ(r+cl); return P;
+}
+function makeOutlinePrismMesh(center,n,pts2,len){
+  n=norm3(n);const {u,v}=planeBasis(n),pos=[],tri=[],k=pts2.length;
+  for(const z of [-len/2,len/2])for(const [x,y] of pts2){const q=add3(center,add3(mul3(n,z),add3(mul3(u,x),mul3(v,y))));pos.push(...q);}
+  const cb=pos.length/3;pos.push(...add3(center,mul3(n,-len/2)));const ct=pos.length/3;pos.push(...add3(center,mul3(n,len/2)));
+  for(let i=0;i<k;i++){const j=(i+1)%k,b0=i,b1=j,t0=k+i,t1=k+j;tri.push(b0,b1,t0,b1,t1,t0,cb,b1,b0,ct,t0,t1);}
+  return{pos:Float64Array.from(pos),tri:Uint32Array.from(tri)};
+}
+function pinShapeIconSvg(shape){
+  const P=pinOutline(shape,11,0), d=P.map((p,i)=>(i?'L':'M')+(15+p[0]).toFixed(1)+' '+(15-p[1]).toFixed(1)).join(' ')+'Z';
+  return `<svg viewBox="0 0 30 30" width="30" height="30"><path d="${d}" fill="#a78bfa" fill-opacity=".35" stroke="#a78bfa" stroke-width="1.4"/></svg>`;
+}
 function makeRegularPrismMesh(center,n,r,len,sides=3){
   n=norm3(n);const {u,v}=planeBasis(n),pos=[],tri=[];for(const z of [-len/2,len/2])for(let i=0;i<sides;i++){const a=Math.PI/2+2*Math.PI*i/sides,q=add3(center,add3(mul3(n,z),add3(mul3(u,r*Math.cos(a)),mul3(v,r*Math.sin(a)))));pos.push(...q);}
   const cb=pos.length/3;pos.push(...add3(center,mul3(n,-len/2)));const ct=pos.length/3;pos.push(...add3(center,mul3(n,len/2)));
@@ -19631,7 +19658,9 @@ function pinMissReason(j,st){
   return fit>=1.5?` · <span style="color:var(--warn)">kesit dar: burada en fazla Ø ${fmt(Math.floor(fit*2)/2,1)} mm pin sığar</span>`:' · <span style="color:var(--warn)">kesit pin için çok dar (ince duvar)</span>';
 }
 function renderPins(){
-  if(!$('pinJointList'))return;const ps=cur()?.pieces||[]; if(PIN.detectedFor!==cur()){PIN.joints=[];PIN.detectedFor=cur();PIN.sel=0;} const st=pinSettings();
+  if(!$('pinJointList'))return;const ps=cur()?.pieces||[]; if(PIN.detectedFor!==cur()){ if(PIN.detectedFor&&PIN.joints.length) PIN.detectedFor._pinJoints=PIN.joints; const sv=cur()?._pinJoints; PIN.joints=sv||[]; PIN.detectedFor=cur(); PIN.sel=0; }   // v3.86: her adımın pinleri kendinde saklanır, geri / ileri gidince kaybolmaz
+  if(S.module==='pins'&&!PIN.joints.length&&ps.length>=2&&!S.busy&&!S.pending&&PIN._autoFor!==cur()){ PIN._autoFor=cur(); setTimeout(()=>{ if(S.module==='pins'&&!PIN.joints.length&&!S.busy&&!S.pending) $('btnPinDetect').click(); },60); }   // v3.86: birleşim yüzeyleri kendiliğinden bulunur
+  const st=pinSettings();
   {const nv=PIN.joints.filter(jointVisible).length; $('pinJointCount').textContent=PIN.joints.length?(nv<PIN.joints.length?`${nv} birleşim (${PIN.joints.length-nv} gizli parçada)`:`${nv} birleşim`):'';}
   $('pinJointList').innerHTML=PIN.joints.length?PIN.joints.map((j,i)=>{if(!jointVisible(j))return '';const maleA=st.type==='mounted'?resolveMaleA(j,ps,st):null,dir=st.type==='magnet'?'iki mıknatıs cebi':st.type==='dowel'?'iki yuva + ayrı dübel':`${ps[maleA?j.a:j.b]?.name||'A'} pin → ${ps[maleA?j.b:j.a]?.name||'B'} yuva`,key=(st.keyed&&j.positions?.length)?' · yön pini':'';const js=jointSt(j,st),en=jointEnabled(j),dims=st.autoSize?` · Ø ${fmt(js.diameter,1)} × ${fmt(st.type==='dowel'?js.dowelLength:js.depth,1)} mm`:'';return `<div class="pinrow ${i===PIN.sel?'sel':''}${en?'':' pinoff'}" data-pinj="${i}"><div class="top"><label class="pinen" title="Bu birleşime pin konsun mu?"><input type="checkbox" data-pinen="${i}" ${en?'checked':''}></label><b>Birleşim ${jointCode(i)} · ${ps[j.a]?.name||'A'} ↔ ${ps[j.b]?.name||'B'}</b><span class="pinpill ${j.positions?.length?'ok':''}">${en?`${j.positions?.length||0} pin`:'pin yok'}</span></div><small>≈ ${fmt(j.area,0)} mm²${en?dims:' · sadece numara'} · ${j.curved?'eğri kesim · ':''}${en?dir:''}${en?key:''}${pinMissReason(j,st)}</small></div>`;}).join(''):'<div class="empty">Önce birleşim yüzeylerini bulun.</div>';
   $('btnPinAuto').disabled=!PIN.joints.length||S.busy;$('btnPinClear').disabled=!PIN.joints.some(j=>j.positions?.length)||S.busy;$('btnPinUndo').disabled=!(PIN.joints[PIN.sel]?.positions?.length)||S.busy;$('btnPinApply').disabled=!(PIN.joints.some(j=>j.positions?.length)||(st.labels&&PIN.joints.some(jointEnabled)))||S.busy;
@@ -19643,13 +19672,13 @@ $('btnPinAllOn')?.addEventListener('click',(e)=>{e.preventDefault();for(const j 
 $('btnPinAllOff')?.addEventListener('click',(e)=>{e.preventDefault();for(const j of PIN.joints){j.enabled=false;j.positions=[];}renderPins();});
 $('pinModeSeg').addEventListener('click',e=>{const m=e.target.dataset.pinmode;if(!m)return;PIN.mode=m;$('pinModeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.pinmode===m));$('btnPinManual').classList.toggle('primary',m==='manual');applySepControls();renderPins();});
 $('btnPinManual').addEventListener('click',()=>{PIN.mode=PIN.mode==='manual'?'auto':'manual';$('pinModeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.pinmode===PIN.mode));$('btnPinManual').classList.toggle('primary',PIN.mode==='manual');applySepControls();renderPins();});
-$('btnPinDetect').addEventListener('click',async()=>{if(!cur()?.pieces||cur().pieces.length<2)return;const r=await runTask('Birleşim yüzeyleri aranıyor',ctx=>detectPinJoints(ctx));if(!r)return;PIN.joints=r;PIN.sel=0;PIN.detectedFor=cur();renderPins();log(r.length?`${r.length} birleşim yüzeyi bulundu.`:'Birleşim yüzeyi bulunamadı. Düz kesim yüzeyleri olan parçalar gerekir.',r.length?'ok':'warn');});
+$('btnPinDetect').addEventListener('click',async()=>{if(!cur()?.pieces||cur().pieces.length<2)return;const r=await runTask('Birleşim yüzeyleri aranıyor',ctx=>detectPinJoints(ctx));if(!r)return;PIN.joints=r;PIN.sel=0;PIN.detectedFor=cur();renderPins();log(r.length?`${r.length} birleşim yüzeyi bulundu.`:'Birleşim yüzeyi bulunamadı. Düz kesim yüzeyleri olan parçalar gerekir.',r.length?'ok':'warn');if(r.length&&PIN.mode==='manual')log('Manuel: mavi birleşim yüzeyine tıklayarak pin / dübel koy. Ctrl+tık en yakın pini siler.','ok');});
 $('btnPinAuto').addEventListener('click',()=>{if(!PIN.joints.length)return;const st=pinSettings();let placed=0,miss=0,thin=0,flipped=0;const ps=piecesOf(cur());for(const j of PIN.joints){j.autoFlipped=false;j.positions=autoPinPositions(j,st,ps);placed+=j.positions.length;if(!j.positions.length){miss++;if(j.depthRejected)thin++;}if(j.autoFlipped)flipped++;}renderPins();log(`${placed} pin/dübel yerleştirildi.${flipped?` ${flipped} birleşimde karşı parça ince olduğu için pin yönü çevrildi.`:''}${miss?` ${miss} birleşimde uygun güvenli alan bulunamadı${thin?` (${thin} tanesinde parça pin derinliği için çok ince${st.autoSize?': otomatik boyda en küçük güvenli ölçü de sığmadı; bu birleşimde pin gerekmeyebilir':': pin derinliğini ya da çapını azaltmayı deneyin'})`:''}.`:''}`,miss?'warn':'ok');});
 $('btnPinClear').addEventListener('click',()=>{for(const j of PIN.joints)j.positions=[];renderPins();log('Pin / dübel yerleşimleri temizlendi.','ok');});
 $('btnPinUndo').addEventListener('click',()=>{const j=PIN.joints[PIN.sel];if(j?.positions?.length)j.positions.pop();renderPins();});
 $('btnPinFlip').addEventListener('click',()=>{const j=PIN.joints[PIN.sel],ps=piecesOf(cur());if(!j||$('pinType').value!=='mounted')return;const st=pinSettings(),maleA=resolveMaleA(j,ps,st);j.maleSide=maleA?'b':'a';renderPins();log('Seçili birleşimde erkek / dişi yönü değiştirildi.','ok');});
 for(const id of ['pinDiameter','pinDepth','dowelLength','dowelDepthA','dowelDepthB','pinClearance','pinWall','pinCount','pinLabelSize','pinLabelDepth'])$(id).addEventListener('change',()=>{updatePinUi();drawPinPreview();renderPins();});
-for(const id of ['pinType','pinMaleSide','pinCountMode'])$(id).addEventListener('change',()=>{updatePinUi();renderPins();});
+for(const id of ['pinType','pinMaleSide','pinCountMode','pinShape'])$(id).addEventListener('change',()=>{updatePinUi();renderPins();});
 for(const id of ['magDia','magThk','magExtra'])$(id).addEventListener('input',()=>{updatePinUi();renderPins();});
 for(const id of ['pinLabels','pinKeyed'])$(id).addEventListener('change',()=>{updatePinUi();drawPinPreview();renderPins();});
 $('pinAutoSize').addEventListener('change',()=>{updatePinUi();drawPinPreview();renderPins();});
@@ -19670,7 +19699,7 @@ async function applyPinsGeometry(ps,joints,st0,ctx){
   let total=joints.reduce((sum,j)=>sum+(j.positions?.length||0),0),done=0,labels=0,labelSkipped=0;
   try {
   for(let ji=0;ji<joints.length;ji++){const j=joints[ji];if(!j.positions)j.positions=[];st=jointSt(j,st0);const maleA=resolveMaleA(j,ps,st);
-    for(let pi=0;pi<j.positions.length;pi++){const p=j.positions[pi],r=st.diameter/2,keyed=st.keyed&&pi===0,rs=r+(keyed?2:1)*st.clearance,shape=(c,n,rad,len)=>keyed?makeRegularPrismMesh(c,n,rad,len,3):makeCylinderMesh(c,n,rad,len);ctx.step(`Birleşim ${jointCode(ji)}: ${st.type==='dowel'?'dübel':'pin'} ${pi+1}/${j.positions.length}`,0.04+.3*done/Math.max(1,total));if((pi&7)===0)await ctx.tick();
+    for(let pi=0;pi<j.positions.length;pi++){const p=j.positions[pi],r=st.diameter/2,keyed=st.keyed&&pi===0,rs=r+(keyed?2:1)*st.clearance,shape=(c,n,rad,len)=>keyed?makeRegularPrismMesh(c,n,rad,len,3):(st.shape&&st.shape!=='round'&&!st.insert&&!st.magnet)?makeOutlinePrismMesh(c,n,pinOutline(st.shape,r,Math.max(0,rad-r)),len):makeCylinderMesh(c,n,rad,len);ctx.step(`Birleşim ${jointCode(ji)}: ${st.type==='dowel'?'dübel':'pin'} ${pi+1}/${j.positions.length}`,0.04+.3*done/Math.max(1,total));if((pi&7)===0)await ctx.tick();
       const xy=pinPos2(j,p),sf=jointSurfaceAt(j,xy[0],xy[1]),tilt=sf?sf.tilt:0,lift=rs*Math.tan(tilt);   // eğri yüzeyde pin kökü yüzeyin altında kalsın, yuva ağzı tam açılsın
       if(st.type==='mounted'){
         const mi=maleA?j.a:j.b,fi=maleA?j.b:j.a,dir=maleA?j.n:j.n.map(x=>-x),embed=Math.min(1,Math.max(.4,st.depth*.1))+lift;
@@ -24672,6 +24701,16 @@ _trCache.clear();})();
 // v3.85 Yumuşak kesim çevirileri
 (()=>{const EN={"Boyanın yumuşatılmış sınırından kesildi": "Cut along the smoothed paint boundary", "Boya sınırı yumuşatılıyor": "Smoothing the paint boundary", "Pürüzsüz çizgiden kesiliyor": "Cutting along the smooth line", "Kesik yüzün # üçgeni modelin ince bir duvarına çok yakın geçiyor (dışarıdan görünmez; dilimleyici sorunsuz basar).": "# triangles of the cut face pass very close to a thin wall of the model (not visible from outside; slicers print it fine)."};Object.assign(I18N.en,EN);const K=Object.values(EN);
 const V={"de": ["Entlang der geglätteten Farbgrenze geschnitten", "Farbgrenze wird geglättet", "Schnitt entlang der glatten Linie", "# Dreiecke der Schnittfläche liegen sehr nah an einer dünnen Wand des Modells (von außen unsichtbar; Slicer drucken es problemlos)."], "ru": ["Разрезано по сглаженной границе покраски", "Сглаживание границы покраски", "Разрез по гладкой линии", "# треугольников поверхности разреза проходят очень близко к тонкой стенке модели (снаружи не видно; слайсер печатает без проблем)."], "zh": ["已沿平滑后的涂色边界切割", "正在平滑涂色边界", "正在沿平滑线切割", "切面有 # 个三角形非常靠近模型的薄壁（外部不可见；切片软件可正常打印）。"], "es": ["Cortado por el límite de pintura suavizado", "Suavizando el límite de pintura", "Cortando por la línea suave", "# triángulos de la cara de corte pasan muy cerca de una pared fina del modelo (no se ve desde fuera; el laminador lo imprime sin problemas)."], "fr": ["Coupé le long de la limite peinte lissée", "Lissage de la limite peinte", "Coupe le long de la ligne lisse", "# triangles de la face de coupe passent très près d’une paroi fine du modèle (invisible de l’extérieur ; le trancheur l’imprime sans souci)."]};
+for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
+_trCache.clear();})();
+// v3.86 Pin şekli çevirileri
+(()=>{const EN={"Pin / dübel şekli": "Pin / dowel shape", "Yuvarlak": "Round", "Kare": "Square", "Altıgen": "Hexagon", "D kesit (tek düz)": "D-shaped (one flat)", "Artı (+)": "Cross (+)", "Yıldız": "Star", "Yuvarlak dışındaki şekiller yuvada dönmez; parça her seferinde aynı açıyla oturur. Çap, şeklin karşılıklı düz kenarları arası ölçüdür.": "Shapes other than round cannot turn in the socket, so the part always seats at the same angle. Diameter is measured across the flats of the shape."};Object.assign(I18N.en,EN);const K=Object.values(EN);
+const V={"de": ["Pin- / Dübelform", "Rund", "Quadrat", "Sechseck", "D-Form (eine Fläche)", "Kreuz (+)", "Stern", "Formen außer Rund können sich in der Aufnahme nicht drehen; das Teil sitzt immer im gleichen Winkel. Der Durchmesser wird über die Flächen gemessen."], "ru": ["Форма пина / шканта", "Круглый", "Квадрат", "Шестигранник", "D-образный (одна грань)", "Крест (+)", "Звезда", "Некруглые формы не проворачиваются в гнезде — деталь всегда встаёт под тем же углом. Диаметр измеряется между гранями."], "zh": ["销钉 / 定位销形状", "圆形", "方形", "六角形", "D 形（一个平面）", "十字 (+)", "星形", "非圆形在孔中不会转动，零件每次都以相同角度就位。直径按形状对边距离计算。"], "es": ["Forma del pin / espiga", "Redondo", "Cuadrado", "Hexágono", "En D (una cara plana)", "Cruz (+)", "Estrella", "Las formas no redondas no giran en el alojamiento; la pieza siempre encaja en el mismo ángulo. El diámetro se mide entre caras planas."], "fr": ["Forme du pion / goujon", "Rond", "Carré", "Hexagone", "En D (un méplat)", "Croix (+)", "Étoile", "Les formes non rondes ne tournent pas dans leur logement ; la pièce se place toujours au même angle. Le diamètre se mesure entre les plats."]};
+for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
+_trCache.clear();})();
+// v3.86 Manuel pin ipucu
+(()=>{const EN={"Manuel: mavi birleşim yüzeyine tıklayarak pin / dübel koy. Ctrl+tık en yakın pini siler.": "Manual: click the blue joint face to place a pin / dowel. Ctrl+click removes the nearest one."};Object.assign(I18N.en,EN);const K=Object.values(EN);
+const V={"de": ["Manuell: Auf die blaue Fügefläche klicken, um einen Pin / Dübel zu setzen. Strg+Klick entfernt den nächsten."], "ru": ["Вручную: щёлкните по синей поверхности стыка, чтобы поставить пин / шкант. Ctrl+щелчок удаляет ближайший."], "zh": ["手动：点击蓝色接合面放置销钉 / 定位销。Ctrl+点击删除最近的一个。"], "es": ["Manual: haz clic en la cara de unión azul para poner un pin / espiga. Ctrl+clic quita el más cercano."], "fr": ["Manuel : cliquez sur la face de jonction bleue pour placer un pion / goujon. Ctrl+clic supprime le plus proche."]};
 for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
 _trCache.clear();})();
 // v3.80 İnce fırça çevirileri
