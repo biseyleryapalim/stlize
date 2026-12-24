@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <!--
-STLize v3.87 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+STLize v3.88 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+v3.88: ONARIM HATASI: "incecik üçgen temizliği" ikinci turda köşelerin eski yerlerine bakıp uzun kenarları çökertebiliyor, modelde olmayan kanatlar oluşturuyordu — düzeltildi.
+v3.88: Az üçgenli (kutu, silindir gibi) yüzeyler Parçala / Renk / Desen'e girince şekli değişmeden sıklaştırılır; fırça artık tam gezdiği yeri boyar ve keser.
+v3.88: Kesim: "Tam boyadığım yerden" taranmadan da yalnız boyanan yeri keser; kalemde yarım çizgi arkadan dolanarak kapanır; küçük şekillerde kalem hassas yöntemle keser; çokgen ters yönde çizilince de çalışır, ilk köşeye tıklamak şekli bozmaz.
+v3.88: Geri al + Temizle'den sonra ekranda kalan eski yeşil bölge düzeldi (ekranla gerçek seçim farklı görünebiliyordu).
+v3.88: Pin bölümünde pinler kendiliğinden yerleşir; hiç pin yokken "başarıyla uygulandı" demez. İçini boşalt ve kesim sonrası kalan ince üçgenler kendiliğinden temizlenir. Boolean sonrası yeniden Onar istenmez.
+v3.88: Sayfa yukarı kayıp altta boş ekran bırakmaz; açılır kutularda yazı kesilmez.
 v3.87: Erbil'in "Paint 10 Mixing" eklemeleri v3.86'nın üstüne alındı: Renk > Yüzey boyama (doğrudan fırça, silgi, damlalık, doldurma, noktalardan gradyan), Color Mixing 3MF (Snapmaker U1 ve Bambu/Creality Mix Beta, 4 PLA ile ara renkler), Transform penceresi (yazıcı seç, renkleri filamentlere eşle), onarımda içte kalan iki üçgenlik kırıntıları silme.
 v3.87: Üst çubuktaki Transform düğmesi açılmıyordu ("txInit is not defined") — düzeltildi.
 v3.81: Renk > Desenle boya: 15 yeni desen (ateş, boya sıçratma, akan boya, splash, lav, yıldırım, yıldızlı gece, nebula, karbon fiber, tuğla, sprey, sarmal, batik, sıvı sanat, vitray).
@@ -442,6 +448,7 @@ body:not(.expert) .expert-only { display: none !important; }
 
 /* Form */
 .field { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 8px; margin: 8px 0; }
+.field:has(> select), .field:has(> div > select) { grid-template-columns: minmax(84px, 1fr) minmax(0, 1.35fr); }   /* v3.88: açılır kutu yazısı kesilmesin */
 .field input[type=number] { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; text-align: right; }
 .help { color: var(--muted); font-size: 12px; line-height: 1.4; margin: -4px 0 8px; }
 .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
@@ -3583,7 +3590,7 @@ async function cleanSlivers(mesh, hTol, ctx, stats, maxPasses = 6) {
 }
 async function cleanSliversOnce(mesh, hTol, ctx, stats, maxPasses, opt = {}) {
   let m = { pos: mesh.pos, tri: new Uint32Array(mesh.tri) };
-  const pos = m.pos;
+  let pos = m.pos;   // v3.88: köşeler sıkıştırılınca güncellenir (yoksa 2. turda yanlış köşelere bakıp uzun kenarları çökertiyordu)
   const P = (v, k) => pos[v * 3 + k];
   const sub = (a, b) => [P(a, 0) - P(b, 0), P(a, 1) - P(b, 1), P(a, 2) - P(b, 2)];
   const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -3700,6 +3707,7 @@ async function cleanSliversOnce(mesh, hTol, ctx, stats, maxPasses, opt = {}) {
       out.push(x, y, z);
     }
     m = opt.noCompact ? { pos: m.pos, tri: new Uint32Array(out) } : compact({ pos: m.pos, tri: new Uint32Array(out) });
+    pos = m.pos;
     collapses += did;
   }
   stats.sliversFlipped = (stats.sliversFlipped || 0) + flips;
@@ -4895,7 +4903,8 @@ async function finalizePiece(mesh, ctx, plane = null) {
     const debrisVol = Math.max(5, total * 2e-5); let dN = 0, dV = 0;
     const act = S.vol.map((v, i) => {
       if (Math.abs(v) <= minVol) return 'drop';
-      if (i !== big && v > 0 && v < debrisVol) { dN++; dV += v; return 'drop'; }
+      if (i !== big && v > 0 && v < debrisVol && v < 0.02 * Math.abs(S.vol[big])) {   // v3.88: yazıdaki İ / Ş / ö noktaları kırıntı değildir
+        dN++; dV += v; return 'drop'; }
       if (v > 0) return 'keep';
       for (let j = 0; j < n; j++) if (j !== i && S.vol[j] > Math.abs(v) && inside(i, j)) return keepCav() ? 'keep' : 'drop';   // iç boşluk: fonksiyonelde koru
       return 'flip';                                                                                         // ters kabuk
@@ -11859,7 +11868,7 @@ async function simplifyModel() {
   if (!r) return;
   const before = c.diag.triangles;
   commit(`Sadeleştirildi: ${fmt(before)} → ${fmt(r.diag.triangles)} üçgen`, r.mesh, r.diag);
-  log(`Model sadeleştirildi: ${fmt(before)} → ${fmt(r.diag.triangles)} üçgen, en fazla ${fmt(r.err, 3)} mm sapma.${r.diag.triangles > target * 1.05 ? ` Sapma sınırı (${fmt(maxErr, 2)} mm) yüzünden hedefe inilemedi; daha fazla küçültmek için sapmayı artırın.` : ''} Şimdi “Modeli onar”a basın. Beğenmezseniz Ctrl+Z.`, 'ok');
+  log(`Model sadeleştirildi: ${fmt(before)} → ${fmt(r.diag.triangles)} üçgen, en fazla ${fmt(r.err, 3)} mm sapma.${r.diag.triangles > target * 1.05 ? ` Sapma sınırı (${fmt(maxErr, 2)} mm) yüzünden hedefe inilemedi; daha fazla küçültmek için sapmayı artırın.` : ''}${r.diag.healthy ? ' Model sağlam.' : ' Şimdi “Modeli onar”a basın.'} Beğenmezseniz Ctrl+Z.`, 'ok');
 }
 $('btnSimplify').addEventListener('click', () => simplifyModel());
 
@@ -11952,6 +11961,8 @@ function commit(label, mesh, diag, parts = undefined, scaleCum = undefined, piec
   S.history = S.history.slice(0, S.h + 1);
   if(pieces)pieces=pieces.map(p=>({...p,...(p._cutMask?{_cutMask:{forbid:new Set(p._cutMask.forbid),avoid:new Set(p._cutMask.avoid),prefer:new Set(p._cutMask.prefer)}}:{})}));
   const before=cur(),extra={};
+  // v3.88: zaten kesime hazır (tek mesh) modelden çıkan sağlıklı sonuç da hazırdır; Boolean / şekillendirme iki ayrık gövde bırakınca yeniden "Onar" istenmez
+  if(!pieces&&before&&!before.pieces&&before.diag?.healthy&&!needsShellMerge(before)&&diag?.healthy) SOLIDIFIED.add(mesh.tri);
   if(pieces&&before?.pieces){for(const key of ['loosePins','pinApplied','pinLabelsApplied','rodApplied','rodSettings','pinType','jointsInfo'])if(before[key]!==undefined)extra[key]=before[key];}
   const fleetAssignments=typeof FLEET!=='undefined'?new Map([...FLEET.assign].filter(([id])=>!pieces||pieces.some(p=>p.id===id))):new Map();
   S.history.push({ label, mesh, diag, parts, scaleCum, pieces, ...extra, fleetAssignments });
@@ -13661,7 +13672,7 @@ $('btnBodyRun').addEventListener('click', async () => {
         } catch (e) { if (e instanceof CancelError) throw e; console.error('halka geçme hatası', e); notes.push(`${ps0[j.a].name} ↔ ${ps0[j.b].name}: geçme yapılamadı`); }
       }
     }
-    for (const [pi, r] of res) if (r.ok) { ctx.step('Sonuç kontrol ediliyor', 0.96); r.diag = await diagnose(r.mesh, makeCtx(() => {}, () => S.cancel)); }
+    for (const [pi, r] of res) if (r.ok) { HOLLOW_KEEP = true; ctx.step('Sonuç kontrol ediliyor', 0.96); const q88 = makeCtx(() => {}, () => S.cancel), f88 = await rescueThin88({ mesh: r.mesh, diag: await diagnose(r.mesh, q88) }, q88); r.mesh = f88.mesh; r.diag = f88.diag; }
     res.notes = notes;
     return res;
   });
@@ -13753,7 +13764,77 @@ function piecesOf(c) {
 }
 function selPiece() { const c = cur(); if (!c) return null; const ps = piecesOf(c); if (SEP.sel >= ps.length) SEP.sel = 0; return ps[SEP.sel]; }
 // Parçanın kesit ve komşuluk yapısı (ilk kullanımda kurulur, parça nesnesinde saklanır)
+// v3.88: Fırça üçgenleri bütün olarak seçer; kutu / silindir gibi az üçgenli yüzeylerde boya şerit şerit çıkıyor, kesim fırçanın gittiği yere uymuyordu.
+// Kaba yüzeyler, şekil hiç değişmeden (kenar ortalarından) fırçaya uygun küçük üçgenlere bölünür. Zaten sık örülmüş modele dokunulmaz.
+async function densifyFlat(mesh, ctx) {
+  const P0 = mesh.pos, T0 = mesh.tri, nt0 = T0.length / 3; if (!nt0 || nt0 > 1500000) return null;
+  const bb = bbox(P0), D = bb.diag; if (!(D > 0)) return null;
+  const E = (P, a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+  const ar = new Float64Array(nt0), lo = new Float64Array(nt0); let A = 0;
+  for (let f = 0; f < nt0; f++) {
+    const a = T0[f * 3], b = T0[f * 3 + 1], c = T0[f * 3 + 2], x = E(P0, a, b), y = E(P0, b, c), z = E(P0, c, a), h = (x + y + z) / 2;
+    ar[f] = Math.sqrt(Math.max(0, h * (h - x) * (h - y) * (h - z))); lo[f] = Math.max(x, y, z); A += ar[f];
+  }
+  let L = Math.max(D / 250, 0.15), coarse = 0;
+  for (let f = 0; f < nt0; f++) if (lo[f] > 2.5 * L) coarse += ar[f];
+  if (coarse < 0.03 * A) return null;   // model zaten sık örülmüş
+  const est = (l) => { let n = 0; for (let f = 0; f < nt0; f++) n += lo[f] <= l ? 1 : Math.max(4 * lo[f] / l, 9 * ar[f] / (l * l)); return n; };
+  while (est(L) > nt0 + 130000) L *= 1.12;
+  let pos = P0, tri = T0, par = new Uint32Array(nt0); for (let f = 0; f < nt0; f++) par[f] = f;
+  const L2 = L * L;
+  for (let pass = 0; pass < 14; pass++) {
+    ctx?.step?.('Yüzey fırça için sıklaştırılıyor', 0.05 + 0.02 * pass); await ctx?.tick?.();
+    const nt = tri.length / 3, nv = pos.length / 3, mid = new Map(), add = [];
+    const key = (a, b) => a < b ? a * nv + b : b * nv + a;
+    // İpince üçgen bölünürse "çökmüş" sayılacak kadar incelir → onun kenarlarına dokunma
+    const lock = new Set(), hMin = D * 1.2e-5;
+    for (let f = 0; f < nt; f++) { const a = tri[f * 3], b = tri[f * 3 + 1], c = tri[f * 3 + 2], x = E(pos, a, b), y = E(pos, b, c), z = E(pos, c, a), h = (x + y + z) / 2, m = Math.max(x, y, z);
+      if (m > L && 2 * Math.sqrt(Math.max(0, h * (h - x) * (h - y) * (h - z))) / m < hMin) { lock.add(key(a, b)); lock.add(key(b, c)); lock.add(key(c, a)); } }
+    for (let f = 0; f < nt; f++) for (let k = 0; k < 3; k++) {
+      const a = tri[f * 3 + k], b = tri[f * 3 + (k + 1) % 3], x = pos[a * 3] - pos[b * 3], y = pos[a * 3 + 1] - pos[b * 3 + 1], z = pos[a * 3 + 2] - pos[b * 3 + 2];
+      if (x * x + y * y + z * z <= L2) continue;
+      const q = key(a, b); if (mid.has(q) || lock.has(q)) continue; mid.set(q, nv + add.length / 3);
+      add.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
+    }
+    if (!mid.size) break;
+    if (nt + mid.size * 2 > nt0 + 400000) break;
+    const np = new Float64Array(pos.length + add.length); np.set(pos); np.set(add, pos.length);
+    const out = new Uint32Array((nt + mid.size * 2) * 3), op = new Uint32Array(nt + mid.size * 2); let o = 0;
+    const put = (f, a, b, c) => { out[o * 3] = a; out[o * 3 + 1] = b; out[o * 3 + 2] = c; op[o++] = par[f]; };
+    for (let f = 0; f < nt; f++) {
+      const v = [tri[f * 3], tri[f * 3 + 1], tri[f * 3 + 2]], m = [mid.get(key(v[0], v[1])), mid.get(key(v[1], v[2])), mid.get(key(v[2], v[0]))];
+      const n = (m[0] !== undefined) + (m[1] !== undefined) + (m[2] !== undefined);
+      if (!n) put(f, v[0], v[1], v[2]);
+      else if (n === 3) { put(f, v[0], m[0], m[2]); put(f, m[0], v[1], m[1]); put(f, m[2], m[1], v[2]); put(f, m[0], m[1], m[2]); }
+      else if (n === 1) { const i = m[0] !== undefined ? 0 : m[1] !== undefined ? 1 : 2; put(f, v[i], m[i], v[(i + 2) % 3]); put(f, m[i], v[(i + 1) % 3], v[(i + 2) % 3]); }
+      else { let i = 0; while (m[i] === undefined || m[(i + 1) % 3] === undefined) i++;
+        const p0 = v[i], p1 = v[(i + 1) % 3], p2 = v[(i + 2) % 3], a = m[i], b = m[(i + 1) % 3];
+        put(f, a, p1, b); if (E(np, p0, b) <= E(np, a, p2)) { put(f, p0, a, b); put(f, p0, b, p2); } else { put(f, p0, a, p2); put(f, a, b, p2); } }
+    }
+    pos = np; tri = out.subarray(0, o * 3); par = op.subarray(0, o);
+  }
+  return tri === T0 ? null : { mesh: { pos, tri: new Uint32Array(tri) }, par };
+}
+// Parçanın ağını sıklaştırılmış olanla değiştirir; renkler ve "orijinal parça" etiketleri yeni üçgenlere taşınır.
+async function densifyPiece(p, ctx) {
+  if (p._dens === p.mesh) return; const old = p.mesh;
+  if (p.diag?.healthy === false || p._cutMask) { p._dens = old; return; }
+  const r = await densifyFlat(old, ctx); if (!r) { p._dens = old; return; }
+  const c = cur(), whole = !!(c && !c.pieces && c.mesh === old), nt = r.mesh.tri.length / 3;
+  const m0 = COL.maps.get(old), has = m0 && m0.some(v => v); let oldS = null, oldCol = null;
+  if (has) { oldS = ensureCutIndex(p); const nv = old.pos.length / 3, K = new Map(); for (let f = 0; f < m0.length; f++) K.set(oldS.idx[f * 3] * nv + oldS.idx[f * 3 + 1], m0[f]);
+    oldCol = new Uint8Array(old.tri.length / 3); for (let f = 0; f < oldCol.length; f++) { const a = old.tri[f * 3], b = old.tri[f * 3 + 1], d = old.tri[f * 3 + 2]; oldCol[f] = K.get(a * nv + b) ?? K.get(b * nv + d) ?? K.get(d * nv + a) ?? 0; } }
+  p.mesh = r.mesh; p._S = p._nb = p._rd = p._geo = p._cgeo = p._cmesh = null; p._dens = p._densOk = r.mesh;
+  p.diag = { ...p.diag, triangles: nt, vertices: r.mesh.pos.length / 3 };
+  if (typeof SOLIDIFIED !== 'undefined' && SOLIDIFIED.has(old.tri)) SOLIDIFIED.add(r.mesh.tri);
+  if (whole) { c.mesh = r.mesh; c.diag = p.diag;
+    if (c.parts?.faceLabel?.length === old.tri.length / 3) { const L0 = c.parts.faceLabel, L1 = new L0.constructor(nt); for (let f = 0; f < nt; f++) L1[f] = L0[r.par[f]]; c.parts = { ...c.parts, faceLabel: L1 }; } }
+  if (has) { const Sx = ensureCutIndex(p), nv = r.mesh.pos.length / 3, K = new Map(), T = r.mesh.tri; for (let f = 0; f < nt; f++) K.set(T[f * 3] * nv + T[f * 3 + 1], oldCol[r.par[f]]);
+    const m1 = new Uint8Array(nt); for (let f = 0; f < nt; f++) { const a = Sx.idx[f * 3], b = Sx.idx[f * 3 + 1], d = Sx.idx[f * 3 + 2]; m1[f] = K.get(a * nv + b) ?? K.get(b * nv + d) ?? K.get(d * nv + a) ?? 0; } COL.maps.set(r.mesh, m1); }
+  try { if (c) { renderModelInfo(); if (whole) updateTriBadge(nt); } } catch (e) {}
+}
 async function readyPiece(p, ctx) {
+  try { await densifyPiece(p, ctx); } catch (e) { console.warn('sıklaştırma atlandı', e); p._dens = p.mesh; }
   if (!p._S) p._S = buildSectionIndex(p.mesh, libs);
   if (!p._nb) p._nb = await buildFaceNb(p._S, ctx);
   if (!p._rd) p._rd = await buildRegionData(p._S, p._nb, ctx);
@@ -13900,8 +13981,9 @@ function drawPaint() {
     const o = f * 9;
     col[o] = col[o + 3] = col[o + 6] = c.r; col[o + 1] = col[o + 4] = col[o + 7] = c.g; col[o + 2] = col[o + 5] = col[o + 8] = c.b;
   }
-  attr.clearUpdateRanges(); attr.needsUpdate = true;       // tam yükleme
+  attr.clearUpdateRanges(); attr.needsUpdate = true; attr._full = true;      // tam yükleme
   const m = new THREE.Mesh(g, matRegionView);
+  m.onAfterRender = () => { attr._full = false; };   // v3.88: tam yükleme çizilene kadar kısmi aralık eklenmez (yoksa eski yeşil bölge ekranda kalıyordu)
   m.userData.keepGeo = true;
   paintGroup.add(m);
   setPieceMeshVisible(SEP.sel, false);     // renkli görünüm parçanın yerini alır
@@ -13941,7 +14023,7 @@ function recolorFacesFast(faces) {
   let a = fs[0], b = fs[0];
   for (let i = 1; i < fs.length; i++) { const f = fs[i]; if (f <= b + 1) { if (f > b) b = f; continue; } ranges.push(a, b); a = b = f; }
   ranges.push(a, b);
-  if (ranges.length / 2 > 4000) attr.clearUpdateRanges();
+  if (attr._full || ranges.length / 2 > 4000) { attr.clearUpdateRanges(); attr._full = true; }
   else for (let i = 0; i < ranges.length; i += 2) attr.addUpdateRange(ranges[i] * 9, (ranges[i + 1] - ranges[i] + 1) * 9);
   attr.needsUpdate = true;
   invalidateRender(2);
@@ -14209,6 +14291,7 @@ function lassoCloseRadius(p) { return Math.max(p.diag.bbox.diag * 0.02, 2); }
 // Kaba yüzeyde (uzun üçgenler) çizgi köşeden köşeye atlamak zorunda kalır; o zaman yüzey şekli değişmeden inceltilir.
 // Hedef kenar: modelin ~%0,4'ü, ama üçgen sayısı ~1,2 milyonu geçmeyecek kadar.
 function lassoRefineLength(p) {
+  if (p._densOk === p.mesh) return 0;   // v3.88: yüzey fırça için zaten sıklaştırıldı, ikinci kez inceltme (17 sn bekleme) yok
   const Sx = p._S, idx = Sx.idx, P = Sx.P, nt = idx.length / 3;
   let A = 0; const step = Math.max(1, Math.floor(nt / 200000)), lens = [];
   for (let f = 0; f < nt; f++) {
@@ -14395,7 +14478,7 @@ async function lassoDown(e) {
     lassoReset(); LASSO.pointerHeld = held; LASSO.pointerId = pid; LASSO.p = p;
   }
   // Kapanmış halkalar yerinde kalır; boş path = yeni halka buradan başlar (eski halkanın ucuna bağlanmaz)
-  const v = lassoPoint(e); if (v == null || v < 0) return false;
+  const v = lassoPoint(e); if (v == null || v < 0) { const t = Date.now(); if (t - (LASSO._hintT || 0) > 6000) { LASSO._hintT = t; log('Kalem modelin yüzeyinde çizer: çizgiye modelin üstünde bir noktadan başla.', 'warn'); } return false; }
   const hit0 = LASSO.hit;
   // Her yeni çizgide kameranın şu anki bakışından görünen yüzey hesaplanır: çizgi içeriden/arkadan yol bulmaz
   await setPathVisibility(p, computeVisibleVertices(p));
@@ -14533,9 +14616,44 @@ function lassoApplySide() {
   const comps = regionComponents(p._nb, sel); r.comps = comps.count; r.lab = comps.lab;
   drawPaint(); updatePaintCount(); drawLassoSoon();
 }
+// v3.88: Uzvun önüne çizilen yarım çizgi arkadan dolanarak kapanır. Çizginin düzleminden modelin kesiti alınır,
+// çizilen tarafın KARŞISINDAN geçen yol köşe köşe izlenir. Dönüş: uçtan başlangıca köşe yolu ya da null.
+async function lassoBackRoute(p, a) {
+  const Sx = p._S, P = Sx.P, pt = (v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], pts = a.map(pt), A = pts[0], B = pts[pts.length - 1];
+  const chord = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], cl = Math.hypot(...chord); if (cl < 1e-6) return null;
+  const f = fitPlane3(pts); let sag = 0;
+  for (const q of pts) { const d = [q[0] - A[0], q[1] - A[1], q[2] - A[2]], t = vdot(d, chord) / (cl * cl), e = Math.hypot(d[0] - chord[0] * t, d[1] - chord[1] * t, d[2] - chord[2] * t); if (e > sag) sag = e; }
+  let n = f.n;
+  if (sag < 0.08 * cl || !n) { const v = new THREE.Vector3(); camera.getWorldDirection(v); n = vnorm([chord[1] * v.z - chord[2] * v.y, chord[2] * v.x - chord[0] * v.z, chord[0] * v.y - chord[1] * v.x]); }   // düze yakın çizgi: bakış yönünden geçen düzlem
+  const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], me = Sx.me || 1;
+  const near = (L, q) => { let b = Infinity, k = -1; for (let i = 0; i < L.length; i++) { const d = (L[i][0] - q[0]) ** 2 + (L[i][1] - q[1]) ** 2 + (L[i][2] - q[2]) ** 2; if (d < b) { b = d; k = i; } } return [k, Math.sqrt(b)]; };
+  let best = null, bd = Infinity;
+  for (const L of sectionLoops(Sx, n, vdot(n, mid), mid, Sx.bb.diag * 2)) { if (L.open || L.pts.length < 6) continue; const x = near(L.pts, A), y = near(L.pts, B), d = x[1] + y[1]; if (d < bd) { bd = d; best = { L: L.pts, i: x[0], j: y[0] }; } }
+  if (!best || bd > Math.max(0.5 * cl, 6 * me)) return null;
+  const N = best.L.length, walk = (st) => { const o = []; for (let k = best.j; ; k = (k + st + N) % N) { o.push(best.L[k]); if (k === best.i || o.length > N) break; } return o; };
+  const M = pts[pts.length >> 1], r1 = walk(1), r2 = walk(-1), back = near(r1, M)[1] > near(r2, M)[1] ? r1 : r2;   // çizginin ortasından uzak olan yol = arka
+  const step = Math.max(3 * me, cl / 12), way = [a[a.length - 1]], hit = {}, v3 = new THREE.Vector3(); let acc = 0;
+  for (let i = 1; i < back.length - 1; i++) { acc += Math.hypot(back[i][0] - back[i - 1][0], back[i][1] - back[i - 1][1], back[i][2] - back[i - 1][2]); if (acc < step) continue; acc = 0;
+    const h = Sx.bvh.closestPointToPoint(v3.set(...back[i]), hit); if (!h) continue; let bv = -1, b2 = Infinity;
+    for (let k = 0; k < 3; k++) { const v = Sx.idx[h.faceIndex * 3 + k], q = pt(v), d = (q[0] - back[i][0]) ** 2 + (q[1] - back[i][1]) ** 2 + (q[2] - back[i][2]) ** 2; if (d < b2) { b2 = d; bv = v; } }
+    if (bv !== way[way.length - 1]) way.push(bv); }
+  way.push(a[0]); if (way.length < 3) return null;
+  await setPathVisibility(p, null);
+  const out = [way[0]];
+  for (let i = 1; i < way.length; i++) { const sg = await surfacePathAsync(p, way[i - 1], way[i], 200000); if (!sg) return null; for (let k = 1; k < sg.length; k++) out.push(sg[k]); }
+  return out;
+}
 async function lassoClose() {
   const p = LASSO.p, a = LASSO.path; if (!p || a.length < 3) return;
-  const seg = await surfacePathAsync(p, a[a.length - 1], a[0]);
+  let seg = await surfacePathAsync(p, a[a.length - 1], a[0]);
+  if (seg) {   // kapatma yolu çizginin üstünden geri dönüyorsa (içinde alan kalmıyorsa) arkadan dolan
+    const P = p._S.P, D = lassoLength(), c0 = a[a.length - 1], c1 = a[0], gap = Math.hypot(P[c0 * 3] - P[c1 * 3], P[c0 * 3 + 1] - P[c1 * 3 + 1], P[c0 * 3 + 2] - P[c1 * 3 + 2]);
+    if (gap > 0.3 * D) {
+      const keep = LASSO.path; LASSO.path = a.slice(); lassoAppend(seg.slice(1)); const t = LASSO.path; LASSO.path = keep; if (t.length && t[t.length - 1] === t[0]) t.pop();
+      const s0 = t.length >= 3 ? lassoSides(p, [t]) : null, mn = s0 && s0.list.length > 1 ? s0.areas[s0.list[0]] : 0;
+      if (mn < 0.04 * D * D) { let back = null; try { back = await lassoBackRoute(p, a); } catch (e) { console.warn('arkadan kapatma', e); } if (back) { seg = back; log('Halka, uzvun arkasından dolanarak kapatıldı.', 'ok'); } }
+    }
+  }
   if (!seg) { log('Çizginin ucu başlangıca yüzey üzerinden bağlanamadı.', 'warn'); return; }
   const snap = lassoSnap();
   const loop = a.slice(); const keep = LASSO.path; LASSO.path = loop; lassoAppend(seg.slice(1)); LASSO.path = keep;
@@ -15257,6 +15375,12 @@ function updateCutInfo() {
 }
 $('btnFindCut').addEventListener('click', async () => {
   const p = await ensureSelReady(); if (!p) return;
+  if (!SEP.reg.count && SEP.cutShape === 'curve' && SEP.painted.size) {   // v3.88: "Tam boyadığım yerden" taranmadan da birebir boyanan yeri keser (eskiden kendiliğinden bütün uzva yayılıyordu)
+    const nt = p._S.idx.length / 3, sel = new Uint8Array(nt); let cnt = 0; for (const f of SEP.painted) if (!SEP.neg.has(f) && !sel[f]) { sel[f] = 1; cnt++; }
+    if (!cnt) return;
+    const r = SEP.reg, cm = regionComponents(p._nb, sel); r.sel = sel; r.count = cnt; r.base = null; r.order = null; r.comps = cm.count; r.lab = cm.lab; r.lines = regionBoundaryLines(p._S, p._nb, sel); drawPaint(); updatePaintCount();
+    log('Yalnız boyadığın yer kesiliyor. Uzvun tamamını istersen önce “Bölgeyi tara”ya bas.', 'ok');
+  }
   if (!SEP.reg.count) { await scanRegion(); if (!SEP.reg.count) return; }   // taranmadıysa önce tara
   const region = new Set(); const rs = SEP.reg.sel; for (let f = 0; f < rs.length; f++) if (rs[f]) region.add(f);
   const mode = SEP.cutShape || 'clean';
@@ -15439,7 +15563,8 @@ async function cleanSplitNow(p, rs) {
   commitPieces(`Temiz kesim: ${news.length} parça (${r.planes} düz kesim)`, ps);
   if (snap2 && S.history[S.h]) S.history[S.h].undoPaint = snap2;
   const ok = [rest, ...news].every(x => x.diag.healthy);
-  if (r.forcedN) log(`${r.forcedN} bölgede çizgiye tam oturan düz kesim bulunamadı; çizgiye en iyi oturan DÜZ düzlemle kesildi (çizgiden en fazla ${fmt(r.forcedDev, 1)} mm sapma). Yüzler dümdüz: yapıştırma ve dişi/erkek yuva kolay.`, 'ok');
+  if (r.forcedN && r.forcedDev < 0.15) log('Çizgiye oturan dümdüz yüzeyle kesildi: yapıştırma ve dişi/erkek yuva kolay.', 'ok');
+  else if (r.forcedN) log(`${r.forcedN} bölgede çizgiye tam oturan düz kesim bulunamadı; çizgiye en iyi oturan DÜZ düzlemle kesildi (çizgiden en fazla ${fmt(r.forcedDev, 1)} mm sapma). Yüzler dümdüz: yapıştırma ve dişi/erkek yuva kolay.`, 'ok');
   log(`${news.length} parça ${r.planes} düz kesimle ayrıldı. ${ok ? 'Hepsi kapalı ve sağlıklı ✓' : 'Bir parçada küçük kusur kaldı (Onarım ile düzeltilebilir).'}`, ok ? 'ok' : 'warn');
   const jfaces = []; r.planeSets.forEach((set, i) => set.forEach(pl => jfaces.push({ ids: [news[i].id, rest.id], plane: pl })));
   afterCutJoints(jfaces);
@@ -16153,7 +16278,7 @@ function dropZeroShells(mesh) {
     // v3.66: gövdeye değmeyen küçük kopuk kırıntılar (hacmi parçanın on binde ikisinden / 5 mm³'ten küçük) de atılır
     let bi = 0; for (let i = 1; i < xs.length; i++) if (xs[i].volume() > xs[bi].volume()) bi = i;
     const debris = Math.max(5, tv * 2e-5); let dN = 0, dV = 0;
-    const keep = xs.filter((x, i) => { const v = x.volume(); if (v <= lim) return false; if (i !== bi && v < debris) { dN++; dV += v; return false; } return true; });
+    const keep = xs.filter((x, i) => { const v = x.volume(); if (v <= lim) return false; if (i !== bi && v < debris && v < 0.02 * xs[bi].volume()) { dN++; dV += v; return false; } return true; });
     if (dN) log(`${dN} küçük kopuk kırıntı parçadan atıldı (toplam ${dV.toFixed(1)} mm³).`, 'ok');
     let out = { mesh, genus: X.genus() };
     if (keep.length && keep.length < xs.length) { const U = keep.length === 1 ? keep[0] : libs.Manifold.union(keep); out = { mesh: manifoldToMesh(U), genus: U.genus() }; if (U !== keep[0]) U.delete(); }
@@ -16592,7 +16717,7 @@ async function brushSharedCut(p, rs, ctx) {
     // v3.85: kapak yüzeye birkaç üçgende sürtünüyorsa en az sürtüneni sakla (yalnız yumuşak kesimde)
     if(!bestRes || cdHits<bestRes.capTouch){ res.capTouch=cdHits; res.capTri=cap.length/3; bestRes=res; }
   }
-  if(bestRes && bestRes.capTouch<=Math.max(3, Math.round(bestRes.capTri*0.001))) return bestRes;
+  if(bestRes && bestRes.capTouch<=Math.max(8, Math.round(bestRes.capTri*0.003))) return bestRes;
   return bad;
 }
 // v3.83: yıldız biçimli kesitte kapak: kenardan merkeze doğru küçülen halkalar (her nokta eski yelpaze yüzeyinin üstünde),
@@ -17265,7 +17390,11 @@ async function curveSplitNow(p, rs, hand = null, copt = null) {
       catch(e){if(e instanceof CancelError)throw e;console.debug('V4 fallback',e)}
     }
     if(copt?.exact) return polishCut83(await brushAdaptive(p,rs,ctx,cutMesh),ctx);
-    return curveCut(p, rs, ctx, topt, cutMesh, hand, copt);
+    const cc = await curveCut(p, rs, ctx, topt, cutMesh, hand, copt);
+    if (SEP.tool === 'pen' && !cutMesh && (!cc || cc.err || cc.attempt === 'paint' || cc.relaxed)) {   // v3.88: kaba yedeğe düşen kalem kesiminde önce çizgiyi birebir izleyen hassas kesim denenir
+      try { const iso = await smoothIsoCut85(p, rs, ctx); if (iso) return await polishCut83(iso, ctx); } catch (e) { if (e instanceof CancelError) throw e; console.warn('kalem hassas kesim', e); }
+    }
+    return cc;
   });
   if (!r) return;
   if (r.err) { showCutFail(r.err); return; }
@@ -17793,7 +17922,20 @@ function aggregateDiag(ps) {
 async function finishPiece(mesh, plane, ctx) {
   let m = await finalizePiece(mesh, ctx, plane);
   const e = await ensureHealthyPiece(m, libs, ctx);
-  return { mesh: e.mesh, diag: e.diag };
+  return rescueThin88({ mesh: e.mesh, diag: e.diag }, ctx);
+}
+// v3.88: Kesimden sonra tek kusuru birkaç incecik üçgen olan parça "sorunlu" bırakılmaz: sırayla kenar çevirme, iğne temizliği ve
+// Manifold sadeleştirmesi (≤ 0,002 mm) denenir. Sonuç tamamen sağlıklı değilse ya da hacim / parça sayısı oynarsa eskisi kalır.
+async function rescueThin88(fin, ctx) {
+  const d = fin.diag; if (!d || d.healthy || !d.degenerate || d.degenerate > 3000 || d.open || d.nonManifold || d.bowtie || d.inconsistent) return fin;
+  const q = { step: () => {}, frac: () => {}, tick: ctx.tick }, v0 = meshVolume(fin.mesh), D = d.bbox.diag;
+  const ways = [() => collapseDegenerates(fin.mesh, d, ctx), () => cleanSlivers(fin.mesh, D * 2e-6, q, emptyStats()),
+    () => { const M = meshToManifold(fin.mesh, libs.Manifold), R = M.simplify(Math.min(0.002, D * 2e-5)); M.delete(); const m = manifoldToMesh(R); R.delete(); return cleanSlivers(m, D * 2e-6, q, emptyStats()); }];
+  for (const w of ways) try {
+    const m = await w(); if (!m || !m.tri.length) continue; const dn = await diagnose(m, q);
+    if (dn.healthy && dn.shells === d.shells && Math.abs(meshVolume(m) - v0) <= Math.max(0.05, Math.abs(v0) * 1e-5)) return { mesh: m, diag: dn };
+  } catch (e) { console.warn('ince üçgen kurtarma', e); }
+  return fin;
 }
 function commitPieces(label, ps) {
   const bad = ps.filter(p => !p || !p.mesh || !p.mesh.tri || p.mesh.tri.length < 3 || !Number.isFinite(p.diag?.bbox?.diag));
@@ -18447,7 +18589,11 @@ function polyPointFromEvent(e) {
 }
 function polyClick(e) {
   if (POLY.gdrag || tcP.axis || performance.now() - (POLY.gdragEnd || 0) < 250) return;   // gizmo sürüklenirken köşe eklenmesin
-  const q = polyPointFromEvent(e); if (!q) return; polySnap();
+  const q = polyPointFromEvent(e); if (!q) return;
+  // v3.88: şekli kapatmak için ilk köşeye (ya da var olan bir köşeye) tıklanınca üst üste ikinci köşe eklenmez, o köşe seçilir (yoksa "Şablon kurulamadı" diyordu)
+  if (POLY.pts.length) { const r0 = canvas.getBoundingClientRect(); for (let i = 0; i < POLY.pts.length; i++) { const v = POLY.pts[i].clone().project(camera), x = r0.left + (v.x + 1) / 2 * r0.width, y = r0.top + (1 - v.y) / 2 * r0.height;
+    if (Math.hypot(e.clientX - x, e.clientY - y) < 11) { if (POLY.closed) { POLY.sel = i; drawPoly(); polyAttach(); } return; } } }
+  polySnap();
   if (!POLY.pts.length && POLY.shape !== 'poly') {       // dikdörtgen / daire: tıklanan yer merkez
     const { u, v } = polyBasis(), r = $('stage').getBoundingClientRect();
     // ekranda ~120 px'e denk gelen boy
@@ -18505,6 +18651,10 @@ function polyPrismMesh(pts, aN, aF) {   // şablon hacmi: göz noktasından geç
   const { u, v, ax } = polyBasis(), n = pts.length, flat = [], o = pts[0];
   for (const q of pts) { const d = q.clone().sub(o); flat.push(d.dot(u), d.dot(v)); }
   const tri2 = earcut(flat); if (tri2.length < 3) return null;
+  { // v3.88: köşeler ters yönde çizilince kapaklar yan duvarlarla uyuşmuyor, kesim "Şablon kurulamadı" diyordu
+    let A = 0, B = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += flat[i * 2] * flat[j * 2 + 1] - flat[j * 2] * flat[i * 2 + 1]; }
+    for (let i = 0; i < tri2.length; i += 3) { const a = tri2[i] * 2, b = tri2[i + 1] * 2, c = tri2[i + 2] * 2; B += (flat[b] - flat[a]) * (flat[c + 1] - flat[a + 1]) - (flat[c] - flat[a]) * (flat[b + 1] - flat[a + 1]); }
+    if (A * B < 0) for (let i = 0; i < tri2.length; i += 3) { const t = tri2[i + 1]; tri2[i + 1] = tri2[i + 2]; tri2[i + 2] = t; } }
   const pos = new Float32Array(n * 6);
   for (let i = 0; i < n; i++) for (const [off, a] of [[0, aN], [n, aF]]) { const w = polyAt(pts[i], a); pos[(off + i) * 3] = w.x; pos[(off + i) * 3 + 1] = w.y; pos[(off + i) * 3 + 2] = w.z; }
   const tri = [];
@@ -19700,7 +19850,7 @@ function pinMissReason(j,st){
 }
 function renderPins(){
   if(!$('pinJointList'))return;const ps=cur()?.pieces||[]; if(PIN.detectedFor!==cur()){ if(PIN.detectedFor&&PIN.joints.length) PIN.detectedFor._pinJoints=PIN.joints; const sv=cur()?._pinJoints; PIN.joints=sv||[]; PIN.detectedFor=cur(); PIN.sel=0; }   // v3.86: her adımın pinleri kendinde saklanır, geri / ileri gidince kaybolmaz
-  if(S.module==='pins'&&!PIN.joints.length&&ps.length>=2&&!S.busy&&!S.pending&&PIN._autoFor!==cur()){ PIN._autoFor=cur(); setTimeout(()=>{ if(S.module==='pins'&&!PIN.joints.length&&!S.busy&&!S.pending) $('btnPinDetect').click(); },60); }   // v3.86: birleşim yüzeyleri kendiliğinden bulunur
+  if(S.module==='pins'&&!PIN.joints.length&&ps.length>=2&&!S.busy&&!S.pending&&!cur().pinApplied&&PIN._autoFor!==cur()){ PIN._autoFor=cur(); setTimeout(()=>{ if(S.module==='pins'&&!PIN.joints.length&&!S.busy&&!S.pending&&!cur()?.pinApplied) $('btnPinDetect').click(); },60); }   // v3.86: birleşim yüzeyleri kendiliğinden bulunur
   const st=pinSettings();
   {const nv=PIN.joints.filter(jointVisible).length; $('pinJointCount').textContent=PIN.joints.length?(nv<PIN.joints.length?`${nv} birleşim (${PIN.joints.length-nv} gizli parçada)`:`${nv} birleşim`):'';}
   $('pinJointList').innerHTML=PIN.joints.length?PIN.joints.map((j,i)=>{if(!jointVisible(j))return '';const maleA=st.type==='mounted'?resolveMaleA(j,ps,st):null,dir=st.type==='magnet'?'iki mıknatıs cebi':st.type==='dowel'?'iki yuva + ayrı dübel':`${ps[maleA?j.a:j.b]?.name||'A'} pin → ${ps[maleA?j.b:j.a]?.name||'B'} yuva`,key=(st.keyed&&j.positions?.length)?' · yön pini':'';const js=jointSt(j,st),en=jointEnabled(j),dims=st.autoSize?` · Ø ${fmt(js.diameter,1)} × ${fmt(st.type==='dowel'?js.dowelLength:js.depth,1)} mm`:'';return `<div class="pinrow ${i===PIN.sel?'sel':''}${en?'':' pinoff'}" data-pinj="${i}"><div class="top"><label class="pinen" title="Bu birleşime pin konsun mu?"><input type="checkbox" data-pinen="${i}" ${en?'checked':''}></label><b>Birleşim ${jointCode(i)} · ${ps[j.a]?.name||'A'} ↔ ${ps[j.b]?.name||'B'}</b><span class="pinpill ${j.positions?.length?'ok':''}">${en?`${j.positions?.length||0} pin`:'pin yok'}</span></div><small>≈ ${fmt(j.area,0)} mm²${en?dims:' · sadece numara'} · ${j.curved?'eğri kesim · ':''}${en?dir:''}${en?key:''}${pinMissReason(j,st)}</small></div>`;}).join(''):'<div class="empty">Önce birleşim yüzeylerini bulun.</div>';
@@ -19713,9 +19863,10 @@ $('btnPinAllOn')?.addEventListener('click',(e)=>{e.preventDefault();for(const j 
 $('btnPinAllOff')?.addEventListener('click',(e)=>{e.preventDefault();for(const j of PIN.joints){j.enabled=false;j.positions=[];}renderPins();});
 $('pinModeSeg').addEventListener('click',e=>{const m=e.target.dataset.pinmode;if(!m)return;PIN.mode=m;$('pinModeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.pinmode===m));$('btnPinManual').classList.toggle('primary',m==='manual');applySepControls();renderPins();});
 $('btnPinManual').addEventListener('click',()=>{PIN.mode=PIN.mode==='manual'?'auto':'manual';$('pinModeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.pinmode===PIN.mode));$('btnPinManual').classList.toggle('primary',PIN.mode==='manual');applySepControls();renderPins();});
-$('btnPinDetect').addEventListener('click',async()=>{if(!cur()?.pieces||cur().pieces.length<2)return;const r=await runTask('Birleşim yüzeyleri aranıyor',ctx=>detectPinJoints(ctx));if(!r)return;PIN.joints=r;PIN.sel=0;PIN.detectedFor=cur();renderPins();log(r.length?`${r.length} birleşim yüzeyi bulundu.`:'Birleşim yüzeyi bulunamadı. Düz kesim yüzeyleri olan parçalar gerekir.',r.length?'ok':'warn');if(r.length&&PIN.mode==='manual')log('Manuel: mavi birleşim yüzeyine tıklayarak pin / dübel koy. Ctrl+tık en yakın pini siler.','ok');});
+$('btnPinDetect').addEventListener('click',async()=>{if(!cur()?.pieces||cur().pieces.length<2)return;const r=await runTask('Birleşim yüzeyleri aranıyor',ctx=>detectPinJoints(ctx));if(!r)return;PIN.joints=r;PIN.sel=0;PIN.detectedFor=cur();renderPins();log(r.length?`${r.length} birleşim yüzeyi bulundu.`:'Birleşim yüzeyi bulunamadı. Düz kesim yüzeyleri olan parçalar gerekir.',r.length?'ok':'warn');if(r.length&&PIN.mode!=='manual'){PIN._cleared=false;$('btnPinAuto').click();}   // v3.88: pinler kendiliğinden yerleşir, ekranda hemen görünür
+  if(r.length&&PIN.mode==='manual')log('Manuel: mavi birleşim yüzeyine tıklayarak pin / dübel koy. Ctrl+tık en yakın pini siler.','ok');});
 $('btnPinAuto').addEventListener('click',()=>{if(!PIN.joints.length)return;const st=pinSettings();let placed=0,miss=0,thin=0,flipped=0;const ps=piecesOf(cur());for(const j of PIN.joints){j.autoFlipped=false;j.positions=autoPinPositions(j,st,ps);placed+=j.positions.length;if(!j.positions.length){miss++;if(j.depthRejected)thin++;}if(j.autoFlipped)flipped++;}renderPins();log(`${placed} pin/dübel yerleştirildi.${flipped?` ${flipped} birleşimde karşı parça ince olduğu için pin yönü çevrildi.`:''}${miss?` ${miss} birleşimde uygun güvenli alan bulunamadı${thin?` (${thin} tanesinde parça pin derinliği için çok ince${st.autoSize?': otomatik boyda en küçük güvenli ölçü de sığmadı; bu birleşimde pin gerekmeyebilir':': pin derinliğini ya da çapını azaltmayı deneyin'})`:''}.`:''}`,miss?'warn':'ok');});
-$('btnPinClear').addEventListener('click',()=>{for(const j of PIN.joints)j.positions=[];renderPins();log('Pin / dübel yerleşimleri temizlendi.','ok');});
+$('btnPinClear').addEventListener('click',()=>{PIN._cleared=true;for(const j of PIN.joints)j.positions=[];renderPins();log('Pin / dübel yerleşimleri temizlendi.','ok');});
 $('btnPinUndo').addEventListener('click',()=>{const j=PIN.joints[PIN.sel];if(j?.positions?.length)j.positions.pop();renderPins();});
 $('btnPinFlip').addEventListener('click',()=>{const j=PIN.joints[PIN.sel],ps=piecesOf(cur());if(!j||$('pinType').value!=='mounted')return;const st=pinSettings(),maleA=resolveMaleA(j,ps,st);j.maleSide=maleA?'b':'a';renderPins();log('Seçili birleşimde erkek / dişi yönü değiştirildi.','ok');});
 for(const id of ['pinDiameter','pinDepth','dowelLength','dowelDepthA','dowelDepthB','pinClearance','pinWall','pinCount','pinLabelSize','pinLabelDepth'])$(id).addEventListener('change',()=>{updatePinUi();drawPinPreview();renderPins();});
@@ -19778,7 +19929,7 @@ async function applyPinsGeometry(ps,joints,st0,ctx){
   }finally{for(const M of manif.values())M.delete();manif.clear();}
 }
 function commitPins(label,ps,loose,meta={}){const c=cur(),rodApplied=c?.rodApplied,rodSettings=c?.rodSettings;clearSeg();commit(label,ps[0].mesh,aggregateDiag(ps),undefined,c.scaleCum,ps);cur().loosePins=[...(c.loosePins||[]),...loose];cur().pinApplied=true;cur().pinLabelsApplied=meta.labels||0;cur().pinType=meta.type||null;cur().jointsInfo=PIN.joints.map((j,i)=>({code:jointCode(i),a:ps[j.a]?.name,b:ps[j.b]?.name,n:j.positions?.length||0}));if(rodApplied){cur().rodApplied=true;cur().rodSettings=rodSettings;}PIN.detectedFor=null;}
-$('btnPinApply').addEventListener('click',async()=>{if(!PIN.joints.some(j=>j.positions?.length)&&!(pinSettings().labels&&PIN.joints.some(jointEnabled)))return;if(!libs.Manifold)await manifoldReady;for(const j of PIN.joints)if(!jointVisible(j))j.positions=[];const st=pinSettings();let r;try{r=await runTask(st.type==='dowel'?'Dübel yuvaları uygulanıyor':'Pinler uygulanıyor',ctx=>applyPinsGeometry(piecesOf(cur()),PIN.joints,st,ctx));}catch(e){log(e.message||String(e),'bad');return;}if(!r)return;const n=PIN.joints.reduce((sum,j)=>sum+(j.positions?.length||0),0);commitPins(`${st.type==='dowel'?'Dübel sistemi':st.type==='magnet'?'Mıknatıs yuvaları':'Pinler'} uygulandı (${n})`,r.pieces,r.loose,{...r,type:st.type});log(`${st.type==='dowel'?'Dübel sistemi':'Pinler'} başarıyla uygulandı.${r.labels?` ${r.labels} birleşimde parçaların kendi numarası oyuldu.`:''}${r.labelSkipped?` ${r.labelSkipped} birleşimde okunabilir numara için yeterli alan yok.`:''}${r.loose.length?` ${r.loose.length} ayrı dübel ZIP'e eklenecek.`:''}`,r.labelSkipped?'warn':'ok');if(st._bolts&&st._bolts.length){const g=new Map();for(const b of st._bolts){const k=b.len?`M${b.M}×${b.len}${b.cs?' havşa':''}`:`M${b.M} (boy ölçülemedi)`;g.set(k,(g.get(k)||0)+1);}log(`Insert + cıvata: ${st._bolts.length} bağlantı. Gereken cıvatalar: ${[...g].map(([k,n])=>n+' × '+k).join(', ')}. ${st._bolts.length} adet M${st._bolts[0].M} insert gerekir.`,'ok');}renderPins();renderFlow();});
+$('btnPinApply').addEventListener('click',async()=>{if(PIN.mode!=='manual'&&!PIN._cleared&&PIN.joints.length&&!PIN.joints.some(j=>j.positions?.length))$('btnPinAuto').click();if(!PIN.joints.some(j=>j.positions?.length)&&!(pinSettings().labels&&PIN.joints.some(jointEnabled)))return;if(!libs.Manifold)await manifoldReady;for(const j of PIN.joints)if(!jointVisible(j))j.positions=[];const st=pinSettings();let r;try{r=await runTask(st.type==='dowel'?'Dübel yuvaları uygulanıyor':'Pinler uygulanıyor',ctx=>applyPinsGeometry(piecesOf(cur()),PIN.joints,st,ctx));}catch(e){log(e.message||String(e),'bad');return;}if(!r)return;const n=PIN.joints.reduce((sum,j)=>sum+(j.positions?.length||0),0);commitPins(`${st.type==='dowel'?'Dübel sistemi':st.type==='magnet'?'Mıknatıs yuvaları':'Pinler'} uygulandı (${n})`,r.pieces,r.loose,{...r,type:st.type});log(`${!n?'Pin konmadı, yalnız numaralar işlendi.':(st.type==='dowel'?'Dübel sistemi':'Pinler')+' başarıyla uygulandı.'}${r.labels?` ${r.labels} birleşimde parçaların kendi numarası oyuldu.`:''}${r.labelSkipped?` ${r.labelSkipped} birleşimde okunabilir numara için yeterli alan yok.`:''}${r.loose.length?` ${r.loose.length} ayrı dübel ZIP'e eklenecek.`:''}`,r.labelSkipped?'warn':'ok');if(st._bolts&&st._bolts.length){const g=new Map();for(const b of st._bolts){const k=b.len?`M${b.M}×${b.len}${b.cs?' havşa':''}`:`M${b.M} (boy ölçülemedi)`;g.set(k,(g.get(k)||0)+1);}log(`Insert + cıvata: ${st._bolts.length} bağlantı. Gereken cıvatalar: ${[...g].map(([k,n])=>n+' × '+k).join(', ')}. ${st._bolts.length} adet M${st._bolts[0].M} insert gerekir.`,'ok');}renderPins();renderFlow();});
 
 // =====================================================================
 //  METAL MİL — bütün parçalar boyunca aynı silindirik kanal
@@ -22859,13 +23010,20 @@ cpFillSelects(true); cpXBuild(); cpInfo();
 
 
 // ---- v3.25: Desen sınırında üçgen inceltme (renk değişen yerdeki üçgenler bölünür, sınır keskinleşir) ----
+function thinEdges88(pos, tri, key) {
+  const L = new Set(), hm = bbox(pos).diag * 1.2e-5, E = (a, b) => Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]);
+  for (let f = 0; f < tri.length; f += 3) { const a = tri[f], b = tri[f + 1], c = tri[f + 2], x = E(a, b), y = E(b, c), z = E(c, a), h = (x + y + z) / 2, m = Math.max(x, y, z) || 1;
+    if (2 * Math.sqrt(Math.max(0, h * (h - x) * (h - y) * (h - z))) / m < hm) { L.add(key(a, b)); L.add(key(b, c)); L.add(key(c, a)); } }
+  return L;
+}
 async function cpRefineMesh(mesh, mask, name, o, minE, levels, ctx) {
   let pos = mesh.pos, tri = mesh.tri, par = null, changed = false; const CAP = 3500000, E2 = minE * minE;
   for (let pass = 0; pass < levels; pass++) {
     const nt = tri.length / 3, nv = pos.length / 3, mid = new Map(), add = [];
     const key = (a, b) => a < b ? a * nv + b : b * nv + a;
+    const lockT = thinEdges88(pos, tri, key);   // v3.88: ipince üçgenin kenarı bölünmez (yoksa çökmüş üçgen olup parça "sorunlu" görünüyordu)
     const d2 = (a, b) => { const x = pos[a * 3] - pos[b * 3], y = pos[a * 3 + 1] - pos[b * 3 + 1], z = pos[a * 3 + 2] - pos[b * 3 + 2]; return x * x + y * y + z * z; };
-    const split = (a, b) => { const k = key(a, b); if (!mid.has(k)) { mid.set(k, nv + add.length / 3); add.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2); } };
+    const split = (a, b) => { const k = key(a, b); if (!mid.has(k) && !lockT.has(k)) { mid.set(k, nv + add.length / 3); add.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2); } };
     ctx.step(`Sınır üçgenleri bulunuyor (seviye ${pass + 1}/${levels})`, 0.1 + 0.6 * pass / levels);
     for (let f = 0; f < nt; f++) {
       if ((f & 0x3fff) === 0) await ctx.tick();
@@ -23318,8 +23476,9 @@ async function ctRefine(mesh, c, R, maxE, ctx) {
   for (let pass = 0; pass < 6; pass++) {
     const nt = tri.length / 3, nv = pos.length / 3, mid = new Map(), add = [];
     const key = (a, b) => a < b ? a * nv + b : b * nv + a;
+    const lockT = thinEdges88(pos, tri, key);   // v3.88: ipince üçgenin kenarı bölünmez (yoksa çökmüş üçgen olup parça "sorunlu" görünüyordu)
     const d2 = (a, b) => { const x = pos[a * 3] - pos[b * 3], y = pos[a * 3 + 1] - pos[b * 3 + 1], z = pos[a * 3 + 2] - pos[b * 3 + 2]; return x * x + y * y + z * z; };
-    const split = (a, b) => { const k = key(a, b); if (!mid.has(k)) { mid.set(k, nv + add.length / 3); add.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2); } };
+    const split = (a, b) => { const k = key(a, b); if (!mid.has(k) && !lockT.has(k)) { mid.set(k, nv + add.length / 3); add.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2); } };
     for (let f = 0; f < nt; f++) {
       if ((f & 0x3fff) === 0) await ctx.tick();
       const a = tri[f * 3], b = tri[f * 3 + 1], d = tri[f * 3 + 2];
@@ -23406,6 +23565,7 @@ async function ctCommit() {
   await desenReceive(r, { pattern: 'Yazı', op: ctMode() === 'engrave' ? -1 : 1 });
   try { if (S.module === 'color') await colRebuild(); } catch (e) { console.warn(e); }
 }
+window.__ctReady = () => !!CT.c;
 function ctOff() { CT.on = false; CT.drag = false; const b = $('ctPick'); if (b) { b.textContent = CT_LBL; b.classList.add('primary'); } canvas.style.cursor = ''; }
 setInterval(() => { if (S.module === 'color') ctColFill(); if (!(S.module === 'color' && S.sub === 'text')) { if (CT.on) ctOff(); if (ctGroup.children.length) { ctPrevClear(); CT.c = null; } } }, 400);
 $('ctMode').addEventListener('change', ctModeUi);
@@ -25062,6 +25222,11 @@ _trCache.clear();})();
 const V={"de": ["Manuell: Auf die blaue Fügefläche klicken, um einen Pin / Dübel zu setzen. Strg+Klick entfernt den nächsten."], "ru": ["Вручную: щёлкните по синей поверхности стыка, чтобы поставить пин / шкант. Ctrl+щелчок удаляет ближайший."], "zh": ["手动：点击蓝色接合面放置销钉 / 定位销。Ctrl+点击删除最近的一个。"], "es": ["Manual: haz clic en la cara de unión azul para poner un pin / espiga. Ctrl+clic quita el más cercano."], "fr": ["Manuel : cliquez sur la face de jonction bleue pour placer un pion / goujon. Ctrl+clic supprime le plus proche."]};
 for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
 _trCache.clear();})();
+// v3.88 çevirileri
+(()=>{const EN={"Yalnız boyadığın yer kesiliyor. Uzvun tamamını istersen önce “Bölgeyi tara”ya bas.": "Only the painted area is being cut. For the whole limb, press “Scan region” first.", "Halka, uzvun arkasından dolanarak kapatıldı.": "The loop was closed around the back of the limb.", "Kalem modelin yüzeyinde çizer: çizgiye modelin üstünde bir noktadan başla.": "The pen draws on the model surface: start the line on the model.", "Çizgiye oturan dümdüz yüzeyle kesildi: yapıştırma ve dişi/erkek yuva kolay.": "Cut with a perfectly flat face that follows the line: easy to glue and to add joints.", "Yüzey fırça için sıklaştırılıyor": "Refining the surface for the brush", "Pin konmadı, yalnız numaralar işlendi.": "No pins were placed; only the numbers were engraved."};Object.assign(I18N.en,EN);const K=Object.values(EN);
+const V={"de": ["Nur der bemalte Bereich wird geschnitten. Für das ganze Glied zuerst „Bereich scannen“ drücken.", "Die Schleife wurde hinten um das Glied herum geschlossen.", "Der Stift zeichnet auf der Modelloberfläche: Linie auf dem Modell beginnen.", "Mit einer völlig ebenen Fläche entlang der Linie geschnitten: leicht zu kleben und zu verbinden.", "Oberfläche wird für den Pinsel verfeinert", "Keine Pins gesetzt; nur die Nummern wurden eingraviert."], "ru": ["Вырезается только закрашенная область. Для всей конечности сначала нажмите «Сканировать область».", "Петля замкнута вокруг задней стороны.", "Перо рисует по поверхности модели: начните линию на модели.", "Разрез выполнен идеально плоской поверхностью по линии: удобно склеивать и соединять.", "Поверхность уплотняется для кисти", "Штифты не поставлены; нанесены только номера."], "zh": ["只切割涂抹的区域。如需整个肢体，请先按“扫描区域”。", "闭环已从肢体背面绕回闭合。", "画笔在模型表面绘制：请从模型上开始画线。", "已沿线以完全平整的面切割：便于粘合和制作榫接。", "正在为画笔细化表面", "未放置销钉，仅刻上了编号。"], "es": ["Solo se corta la zona pintada. Para toda la extremidad, pulsa antes «Escanear zona».", "El bucle se cerró rodeando la parte trasera.", "El lápiz dibuja sobre la superficie del modelo: empieza la línea sobre el modelo.", "Cortado con una cara totalmente plana siguiendo la línea: fácil de pegar y unir.", "Refinando la superficie para el pincel", "No se colocaron pines; solo se grabaron los números."], "fr": ["Seule la zone peinte est coupée. Pour tout le membre, appuyez d’abord sur « Scanner la zone ».", "La boucle a été fermée par l’arrière du membre.", "Le stylo dessine sur la surface du modèle : commencez le trait sur le modèle.", "Coupe avec une face parfaitement plane le long du trait : facile à coller et à assembler.", "Affinage de la surface pour le pinceau", "Aucune goupille placée ; seuls les numéros ont été gravés."]};
+for(const L in V){const o={};K.forEach((k,i)=>o[k]=V[L][i]);window.i18nAdd(L,o);}
+delete _trTpl.en;_trCache.clear();})();
 // v3.80 İnce fırça çevirileri
 (()=>{const EN={"Küçük fırçada bölgeyi otomatik incelt": "Auto-refine the area for small brushes", "Fırça yüzeydeki üçgenlerden küçükse, tıkladığın bölge otomatik inceltilir; böylece fırça 0,1 mm'ye kadar çalışır (CAD / düz yüzeyli küçük ürünler için)": "If the brush is smaller than the triangles on the surface, the area you click is refined automatically, so the brush works down to 0.1 mm (for small CAD / flat-faced products)"};
 Object.assign(I18N.en,EN);const K=Object.values(EN);
@@ -25116,6 +25281,7 @@ aside.right > * { flex: none; }
 /* sahne üstü ikon çubuğu */
 #ibar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 13; display: flex; align-items: stretch; gap: 2px; padding: 5px 8px; background: rgba(26,28,33,.93); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.38); max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none; }
 #ibar button[data-ib="transfer3mf"]{width:72px}
+#flowMode,#flowSteps{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:inherit;margin-bottom:6px}
 #uDia{max-height:89vh;overflow:auto}#uDia [hidden]{display:none!important}#uDia select{width:100%;margin:5px 0}#txColors{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#txColors input{display:block;width:100%;height:32px}#txName,#txSize{color:#62d8c8;margin:8px 0;overflow-wrap:anywhere}#uDia button{margin-top:8px}#txAsk{display:block;margin:10px 0}#uDia::backdrop{background:#080d1499}
 #uDia #uTitle{font-size:18px}
 #uDia label{flex:1}
@@ -25356,6 +25522,7 @@ section:has(#flowMode):not(:has(#flowMode option:is([value="brush"],[value="eras
   function pickMain() {
     const m = curMod(), list = (m === 'color' && curSub() === 'text') ? TXT : (MAIN[m] || []);
     let firstVis = null;
+    if (list === TXT && window.__ctReady && !window.__ctReady()) { const el = $('ctPick'); if (el && visible(el)) return { el, t: TXT[1][1] }; }   // v3.88: yer seçilmeden "Yazıyı uygula" ana düğme olmaz
     for (const [id, t] of list) { const el = $(id); if (!el || !visible(el)) continue; if (!firstVis) firstVis = { el, t }; if (!el.disabled) return { el, t }; }
     return firstVis;
   }
@@ -25372,6 +25539,10 @@ section:has(#flowMode):not(:has(#flowMode option:is([value="brush"],[value="eras
   const goNext = () => { const n = nextA.dataset.n, mb = n && modBtn(n); if (mb && hasModel()) mb.click(); };
   nextA.addEventListener('click', goNext);
   nextA.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goNext(); } });
+
+  // v3.88: sayfa gövdesi hiç kaymaz. Alttaki bir öğeye odaklanınca (Tab, otomatik kaydırma) tarayıcı bütün programı yukarı itip altta boş ekran bırakabiliyordu
+  { const pin0 = () => { for (const el of [document.documentElement, document.body, document.scrollingElement]) if (el && (el.scrollTop || el.scrollLeft)) { el.scrollTop = 0; el.scrollLeft = 0; } };
+    document.addEventListener('scroll', (e) => { if (e.target === document || e.target === document.body || e.target === document.documentElement) pin0(); }, true); window.addEventListener('scroll', pin0); }
 
   // ---------- 5) eşitleme ----------
   function tick() { try { syncBar(); renderHead(); renderChips(); syncFoot(); } catch (err) { console.warn('dock', err); } }
