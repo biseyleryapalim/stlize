@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
-STLize v3.89 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+STLize v3.90 (Bişeyler Yapalım) — eski adlar: BY STLize, BY Parça
+v3.90: Boyama paneli sadeleşti: renk seç → araç seç (Fırça, Kova, Bölge, Desen, Gradyan, Silgi) → boya. Fırça doğrudan boyar, tek geri al/yinele, resimli desen listesi, az kullanılanlar Gelişmiş ayarlar'da.
 v3.89: Çeviriler tamamlandı: İngilizcede Türkçe kalan ~110, diğer beş dilde İngilizce kalan ~270 mesaj.
   Animasyonlu kartlar: Kalem, Çokgen, Düzlem, Nesneler, Tablaya sığdır, Tıkla-seç, Akıllı seç, Eklem, Desenle boya yeniden çizildi; 38 düğmeye açıklama eklendi; uzun çeviriler resme sığar.
   Hız: kesime hazırlık, boyalı yerden kesim, onarım karşılaştırması ve çakışma denetimi hızlandı; aynı model geometri motoruna ikinci kez kurulmaz.
@@ -1296,51 +1297,57 @@ html[lang="zh"] body { font-family: system-ui, "PingFang SC", "Microsoft YaHei",
     </div>
 
     <div class="mpanel" data-module="color">
-      <section>
-        <div class="seg texTabs" style="margin:2px 0 8px"><button data-tab="texture">Desen</button><button data-tab="color">Renk</button></div>
-        <h2>Renkler <span class="hint">her renk bir filament</span></h2>
+      <section class="ctsec">
+        <!-- v3.90: renk seç → araç seç → boya. Simgeler: Tabler Icons (MIT, tabler.io/icons) -->
+        <h3 class="ctst"><b>1</b><span>Renk seç</span></h3>
         <div class="cpal" id="colPal"></div>
-        <div class="field"><label for="colHex">Seçili rengi değiştir</label><input type="color" id="colHex" value="#e53935" style="height:30px;padding:0;width:100%"></div>
-        <div class="row2"><button class="btn" id="colAdd">+ Renk ekle</button><button class="btn" id="colDel">Seçili rengi sil</button></div>
-        <details class="adv" id="colKartBox" style="margin-top:10px"><summary>Renk kartelası <span class="hint">tıkla: palete ekler</span></summary>
-        <div class="kart" id="colKart"></div>
-        <div class="help">Kartelada bir renge tıkla: palete eklenir (palet en fazla 16 renk). Palet doluysa seçili rengin yerine geçer.</div>
-        </details>
-        <div class="help" style="margin-top:6px">İlk kutu (çizgili) "zemin": boyanmamış yerler. Zemin ile boyamak silgi gibi çalışır.</div>
-      </section>
-      <section><h2>Yüzey boyama</h2>
-<select id="flowMode" style="width:100%"><option value="off">Seçim araçları</option><option value="brush">Doğrudan fırça</option><option value="erase">Renk silgisi</option><option value="pick">Damlalık</option><option value="fill">Bağlı alanı doldur</option><option value="point">Gradyan noktaları</option></select>
-<div class="field"><label for="flowSize">Çap (mm)</label><input id="flowSize" type="number" min=".1" step=".1" max="500" value="6"></div>
-<div class="row2"><button class="btn" id="flowUndo">Boyamayı geri al</button><button class="btn" id="flowRedo">Yinele</button></div>
-<div id="flowGradient"><div class="help">Aynı renkli bağlı bölgede en az iki nokta seç. Her tıklamadan önce rengi seç.</div><div id="ramp9" style="height:12px;border-radius:6px"></div><div id="flowStops"></div>
-<div class="field"><label for="flowSteps">Ton hedefi</label><select id="flowSteps"><option>4</option><option>8</option><option>12</option><option selected>16</option></select></div>
-<div class="row2"><button class="btn primary" id="flowApply">Gradyan oluştur</button><button class="btn" id="flowClear">Noktaları sil</button></div><div id="flowInfo"></div><div class="help">Palet sınırı 16. Standart 3MF her tonu ayrı filament sayar.</div></div></section><section>
-        <h2>Seçim aracı <span class="hint">Parça ayırmadakiyle aynı</span></h2>
-        <div class="help" style="margin-bottom:6px">Araçların hepsi kesimdeki gibi çalışır. Tek fark: kesmez. Seçtiğin yeri seçili renkle boyar.</div>
-        <div id="colToolSlot"></div><label class="chk" style="margin-top:6px"><input type="checkbox" id="colKeep" checked> Boyalı yerleri koru (tarama boyalı yere taşmaz; aynı renk üstüne boyamak serbest)</label><label class="chk" id="colAxisRow" style="display:none"><input type="checkbox" id="colAxisLow"> Düzlemin alt / arka tarafını boya</label><button class="btn primary wide" id="colApplyRegion" disabled style="margin-top:8px">Seçimi seçili renkle boya</button>
-        <div class="row2" style="margin-top:8px"><button class="btn" id="colUndo">Son boyamayı geri al</button><button class="btn" id="colClear">Hepsini temizle</button></div>
-        <button class="btn wide" id="colAll" style="margin-top:6px">Bütün modeli seçili renkle boya</button>
-        <button class="btn wide" id="colUnpainted" style="margin-top:6px">Boyanmamış yerleri seç</button>
-      </section>
-      <section>
-        <h2>Desenle boya <span class="hint">kaplan, leopar, zebra...</span></h2>
-        <div class="field" style="grid-template-columns:84px 1fr"><label for="cpPat">Desen</label><select id="cpPat"><option value="kaplan">Kaplan çizgisi</option><option value="zebra">Zebra</option><option value="leopar">Leopar</option><option value="kamuflaj">Kamuflaj</option><option value="ekose">Ekose</option><option value="puantiye">Puantiye</option><option value="degrade">Degrade (iki renk)</option><option value="cizgi">Düz çizgi</option><option value="dama">Dama (3B)</option><option value="benek">Benekler</option><option value="mermer">Mermer</option><option value="ahsap">Ahşap damarı</option><option value="dalga">Dalga</option><option value="petek">Petek / çatlak</option><option value="gokkusagi">Gökkuşağı (3 renk)</option><option value="granit">Granit</option><option value="halka">Halkalar</option><option value="yama">Yama işi</option><option value="inek">İnek lekesi</option><option value="zigzag">Zikzak</option><option value="baklava">Baklava (elmas)</option><option value="tekir">Tekir kedi</option><option value="kaliko">Kaliko kedi (3 renk)</option><option value="jaguar">Jaguar rozeti</option><option value="yilan">Yılan (elmas pul)</option><option value="pul">Sürüngen pulu</option><option value="kaplumbaga">Kaplumbağa kabuğu</option><option value="jirafa">Zürafa</option><option value="dalmacya">Dalmaçyalı</option><option value="mercan">Mercan yılanı (bantlı)</option><option value="kameleon">Kameleon (5 renk)</option><option value="ordu">Ordu kamuflajı (4 renk)</option><option value="balik">Balık pulu</option><option value="ates">Ateş (alev dilleri)</option><option value="sicratma">Boya sıçratma</option><option value="akanboya">Akan boya (damlalar)</option><option value="splash">Splash (patlama)</option><option value="lav">Lav / magma</option><option value="yildirim">Yıldırım</option><option value="yildiz">Yıldızlı gece</option><option value="nebula">Nebula (galaksi)</option><option value="karbon">Karbon fiber</option><option value="tugla">Tuğla duvar</option><option value="sprey">Sprey boya (airbrush)</option><option value="sarmal">Sarmal (şeker bastonu)</option><option value="batik">Batik (tie-dye)</option><option value="akrilik">Sıvı sanat (akrilik akış)</option><option value="vitray">Vitray (renkli cam)</option></select></div>
-        <div class="field" style="grid-template-columns:84px 1fr" id="cpRow0"><label for="cpC0">Renk 1</label><div style="display:flex;gap:6px;align-items:center"><select id="cpC0" style="flex:1"></select><span class="cpsw" id="cpS0"></span></div></div>
+        <div class="ctrow">
+          <button class="ctib" id="colMore" type="button" title="Yeni renk ekle" aria-label="Yeni renk ekle" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></svg></button>
+          <label class="ctib" id="colEdit" title="Seçili rengi değiştir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></svg><input type="color" id="colHex" value="#e53935" class="cppick" aria-label="Seçili rengi değiştir"></label>
+          <button class="ctib" id="colPick" type="button" title="Modelden renk al" aria-label="Modelden renk al" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 7l6 6"/><path d="M4 16l11.7 -11.7a1 1 0 0 1 1.4 0l2.6 2.6a1 1 0 0 1 0 1.4l-11.7 11.7h-4v-4"/></svg></button>
+          <button class="ctib" id="colDel" type="button" title="Seçili rengi sil" aria-label="Seçili rengi sil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></svg></button>
+          <span class="ctnm" id="colName"></span>
+        </div>
+        <div id="colKartBox" hidden>
+          <div class="kart" id="colKart"></div>
+          <button class="btn wide" id="colAdd">Özel renk ekle</button>
+        </div>
+        <h3 class="ctst"><b>2</b><span>Araç seç</span></h3>
+        <div class="cttools" id="colTools"><button type="button" id="ct_brush" data-ct="brush" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-4a4 4 0 1 1 4 4h-4"/><path d="M21 3a16 16 0 0 0 -12.8 10.2"/><path d="M21 3a16 16 0 0 1 -10.2 12.8"/><path d="M10.6 9a9 9 0 0 1 4.4 4.4"/></svg><span>Fırça</span></button><button type="button" id="ct_fill" data-ct="fill" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737"/><path d="M13.737 9.737c2.299 -2.3 3.23 -5.095 2.081 -6.245c-1.15 -1.15 -3.945 -.217 -6.244 2.082c-2.3 2.299 -3.231 5.095 -2.082 6.244c1.15 1.15 3.946 .218 6.245 -2.081"/><path d="M7.492 11.818c.362 .362 .768 .676 1.208 .934l6.895 4.047c1.078 .557 2.255 -.075 3.692 -1.512c1.437 -1.437 2.07 -2.614 1.512 -3.692c-.372 -.718 -1.72 -3.017 -4.047 -6.895a6.015 6.015 0 0 0 -.934 -1.208"/></svg><span>Kova</span></button><button type="button" id="ct_region" data-ct="region" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.028 13.252c-.657 -.972 -1.028 -2.078 -1.028 -3.252c0 -3.866 4.03 -7 9 -7s9 3.134 9 7s-4.03 7 -9 7c-1.913 0 -3.686 -.464 -5.144 -1.255"/><path d="M3 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 17c0 1.42 .316 2.805 1 4"/></svg><span>Bölge</span></button><button type="button" id="ct_pattern" data-ct="pattern" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l-3 3"/><path d="M21 18l-3 3"/><path d="M11 3l-8 8"/><path d="M16 3l-13 13"/><path d="M21 3l-18 18"/><path d="M21 8l-13 13"/><path d="M21 13l-8 8"/></svg><span>Desen</span></button><button type="button" id="ct_grad" data-ct="grad" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.58 13.79c.27 .68 .42 1.43 .42 2.21c0 1.77 -.77 3.37 -2 4.46a5.93 5.93 0 0 1 -4 1.54c-3.31 0 -6 -2.69 -6 -6c0 -2.76 1.88 -5.1 4.42 -5.79"/><path d="M17.58 10.21c2.54 .69 4.42 3.03 4.42 5.79c0 3.31 -2.69 6 -6 6a5.93 5.93 0 0 1 -4 -1.54"/><path d="M6 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0"/></svg><span>Gradyan</span></button><button type="button" id="ct_erase" data-ct="erase" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3"/><path d="M18 13.3l-6.3 -6.3"/></svg><span>Silgi</span></button></div>
+        <p class="cthint" id="colHint"></p>
+        <div hidden><select id="flowMode" style="width:100%"><option value="off">Seçim araçları</option><option value="brush">Doğrudan fırça</option><option value="erase">Renk silgisi</option><option value="pick">Damlalık</option><option value="fill">Bağlı alanı doldur</option><option value="point">Gradyan noktaları</option></select><button id="flowUndo"></button><button id="flowRedo"></button><button id="colUndo"></button></div>
+        <div class="ctp brush erase"><div class="field ctsz"><label for="flowSize">Boyut (mm)</label><div class="slider"><input type="range" id="flowSizeR" min="0" max="100" step="1" value="40" aria-label="Boyut (mm)"><input id="flowSize" type="number" min=".1" step=".1" max="500" value="6"></div></div></div>
+        <div class="ctp erase"><button class="btn wide" id="colClear">Bütün boyayı sil</button></div>
+        <div class="ctp fill"><div class="field ctsz"><label for="colAngle">Kenarda dur (°)</label><div class="slider"><input type="range" id="colAngleR" min="5" max="90" step="1" value="30" aria-label="Kenarda dur (°)"><input type="number" id="colAngle" min="5" max="180" step="1" value="30"></div></div>
+          <button class="btn wide" id="colAll">Bütün modeli boya</button></div>
+        <div class="ctp region"><div id="colToolSlot"></div>
+          <label class="chk" id="colAxisRow" style="display:none"><input type="checkbox" id="colAxisLow"> Düzlemin alt / arka tarafını boya</label>
+          <button class="btn wide ctAdv" id="colUnpainted" style="margin-top:6px">Boyanmamış yerleri seç</button>
+          <button class="btn primary wide" id="colApplyRegion" disabled style="margin-top:8px">Seçimi seçili renkle boya</button></div>
+        <div class="ctp pattern">
+          <div class="seg" id="cpScope"><button type="button" data-sc="click" class="on">Tıkladığım yere</button><button type="button" data-sc="all">Bütün modele</button></div>
+          <div class="cpth" id="cpThumbs"></div>
+          <div hidden><select id="cpPat"><option value="kaplan">Kaplan çizgisi</option><option value="zebra">Zebra</option><option value="leopar">Leopar</option><option value="kamuflaj">Kamuflaj</option><option value="ekose">Ekose</option><option value="puantiye">Puantiye</option><option value="degrade">Degrade (iki renk)</option><option value="cizgi">Düz çizgi</option><option value="dama">Dama (3B)</option><option value="benek">Benekler</option><option value="mermer">Mermer</option><option value="ahsap">Ahşap damarı</option><option value="dalga">Dalga</option><option value="petek">Petek / çatlak</option><option value="gokkusagi">Gökkuşağı (3 renk)</option><option value="granit">Granit</option><option value="halka">Halkalar</option><option value="yama">Yama işi</option><option value="inek">İnek lekesi</option><option value="zigzag">Zikzak</option><option value="baklava">Baklava (elmas)</option><option value="tekir">Tekir kedi</option><option value="kaliko">Kaliko kedi (3 renk)</option><option value="jaguar">Jaguar rozeti</option><option value="yilan">Yılan (elmas pul)</option><option value="pul">Sürüngen pulu</option><option value="kaplumbaga">Kaplumbağa kabuğu</option><option value="jirafa">Zürafa</option><option value="dalmacya">Dalmaçyalı</option><option value="mercan">Mercan yılanı (bantlı)</option><option value="kameleon">Kameleon (5 renk)</option><option value="ordu">Ordu kamuflajı (4 renk)</option><option value="balik">Balık pulu</option><option value="ates">Ateş (alev dilleri)</option><option value="sicratma">Boya sıçratma</option><option value="akanboya">Akan boya (damlalar)</option><option value="splash">Splash (patlama)</option><option value="lav">Lav / magma</option><option value="yildirim">Yıldırım</option><option value="yildiz">Yıldızlı gece</option><option value="nebula">Nebula (galaksi)</option><option value="karbon">Karbon fiber</option><option value="tugla">Tuğla duvar</option><option value="sprey">Sprey boya (airbrush)</option><option value="sarmal">Sarmal (şeker bastonu)</option><option value="batik">Batik (tie-dye)</option><option value="akrilik">Sıvı sanat (akrilik akış)</option><option value="vitray">Vitray (renkli cam)</option></select></div>
+          <div class="field" style="grid-template-columns:84px 1fr" id="cpRow0"><label for="cpC0">Renk 1</label><div style="display:flex;gap:6px;align-items:center"><select id="cpC0" style="flex:1"></select><span class="cpsw" id="cpS0"></span></div></div>
         <div class="field" style="grid-template-columns:84px 1fr" id="cpRow1"><label for="cpC1">Renk 2</label><div style="display:flex;gap:6px;align-items:center"><select id="cpC1" style="flex:1"></select><span class="cpsw" id="cpS1"></span></div></div>
         <div class="field" style="grid-template-columns:84px 1fr" id="cpRow2"><label for="cpC2">Renk 3</label><div style="display:flex;gap:6px;align-items:center"><select id="cpC2" style="flex:1"></select><span class="cpsw" id="cpS2"></span></div></div>
         <div class="field" style="grid-template-columns:84px 1fr" id="cpRow3"><label for="cpC3">Renk 4</label><div style="display:flex;gap:6px;align-items:center"><select id="cpC3" style="flex:1"></select><span class="cpsw" id="cpS3"></span></div></div>
         <div class="field" style="grid-template-columns:84px 1fr" id="cpRow4"><label for="cpC4">Renk 5</label><div style="display:flex;gap:6px;align-items:center"><select id="cpC4" style="flex:1"></select><span class="cpsw" id="cpS4"></span></div></div>
-        <div class="field" style="grid-template-columns:84px 1fr"><label for="cpRefine">Sınır inceltme</label><select id="cpRefine"><option value="0">Kapalı</option><option value="1">1 seviye</option><option value="2" selected>2 seviye (önerilen)</option><option value="3">3 seviye (çok ince)</option></select></div>
-        <div class="help" id="cpRefineHelp" style="margin:-2px 0 6px">Renklerin değiştiği yerdeki üçgenler otomatik küçültülür; desen sınırı keskin çıkar. Model biraz daha çok üçgenli olur. "Desenle boya"ya basınca uygulanır.</div>
-        <div class="field" style="grid-template-columns:84px 1fr"><label for="cpSize">Hücre (mm)</label><div class="slider"><input type="range" id="cpSize" min="2" max="150" step="0.5" value="20"><input type="number" id="cpSizeN" min="2" max="500" step="1" value="20"></div></div>
-        <div class="field" style="grid-template-columns:84px 1fr"><label for="cpAng">Açı (°)</label><div class="slider"><input type="range" id="cpAng" min="0" max="180" step="1" value="0"><input type="number" id="cpAngN" min="0" max="180" step="1" value="0"></div></div>
-        <div class="field" style="grid-template-columns:84px 1fr"><label for="cpSeed">Rastgele</label><div class="slider"><input type="range" id="cpSeed" min="1" max="99" step="1" value="7"><input type="number" id="cpSeedN" min="1" max="99" step="1" value="7"></div></div>
-        <div id="cpXBox" style="display:none"></div>
-        <div class="help" id="cpInfo"></div>
-        <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0 2px"><input type="checkbox" id="cpLiveOn" checked style="margin-top:3px"><span>Canlı önizleme: ayarı değiştirince desen seçili bölgede anında görünür</span></label>
-        <button class="btn primary wide" id="cpApply" style="margin-top:6px">Desenle boya (seçili bölge; seçim yoksa bütün parça)</button>
-        <button class="btn wide" id="cpApplyAll" style="margin-top:6px" title="Kesilmiş bütün parçalara aynı deseni tek seferde, parçalar arasında kesintisiz uygular">Bütün parçalara birlikte uygula</button>
-        <div class="help" style="margin-top:6px">Seçim, yukarıdaki araçlarla yapılır. Desen, seçili yerin üstündeki renkleri değiştirir; "Son boyamayı geri al" ile geri alınır. Her renk bir filament: 2–3 renk önerilir.</div>
+          <div class="field" style="grid-template-columns:84px 1fr"><label for="cpSize">Hücre (mm)</label><div class="slider"><input type="range" id="cpSize" min="2" max="150" step="0.5" value="20"><input type="number" id="cpSizeN" min="2" max="500" step="1" value="20"></div></div>
+          <div class="field" style="grid-template-columns:84px 1fr"><label for="cpAng">Açı (°)</label><div class="slider"><input type="range" id="cpAng" min="0" max="180" step="1" value="0"><input type="number" id="cpAngN" min="0" max="180" step="1" value="0"></div></div>
+          <div id="cpXBox" style="display:none"></div>
+          <div class="ctAdv"><div class="field" style="grid-template-columns:84px 1fr"><label for="cpSeed">Rastgele</label><div class="slider"><input type="range" id="cpSeed" min="1" max="99" step="1" value="7"><input type="number" id="cpSeedN" min="1" max="99" step="1" value="7"></div></div><div class="field" style="grid-template-columns:84px 1fr"><label for="cpRefine">Sınır inceltme</label><select id="cpRefine"><option value="0">Kapalı</option><option value="1">1 seviye</option><option value="2" selected>2 seviye (önerilen)</option><option value="3">3 seviye (çok ince)</option></select></div>
+        <div class="help" id="cpRefineHelp" style="margin:-2px 0 6px">Renklerin değiştiği yerdeki üçgenler otomatik küçültülür; desen sınırı keskin çıkar. Model biraz daha çok üçgenli olur. "Desenle boya"ya basınca uygulanır.</div></div>
+          <div class="help" id="cpInfo"></div>
+          <label class="chk ctAdv" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0 2px"><input type="checkbox" id="cpLiveOn" checked style="margin-top:3px"><span>Canlı önizleme: ayarı değiştirince desen seçili bölgede anında görünür</span></label>
+          <button class="btn primary wide" id="cpApply" style="margin-top:6px">Deseni uygula</button>
+          <button class="btn wide" id="cpApplyAll" style="margin-top:6px" title="Kesilmiş bütün parçalara aynı deseni tek seferde, parçalar arasında kesintisiz uygular">Bütün parçalara birlikte uygula</button>
+        </div>
+        <div class="ctp grad"><div id="flowGradient"><div id="ramp9" style="height:12px;border-radius:6px"></div><div id="flowStops"></div>
+          <div class="field ctAdv"><label for="flowSteps">Ton hedefi</label><select id="flowSteps"><option>4</option><option>8</option><option>12</option><option selected>16</option></select></div>
+          <button class="btn wide" id="flowClear">Noktaları sil</button><div id="flowInfo"></div><button class="btn primary wide" id="flowApply">Gradyan oluştur</button></div></div>
+        <button type="button" class="ctadvb" id="colAdvBtn" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 6l8 0"/><path d="M16 6l4 0"/><path d="M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 12l2 0"/><path d="M10 12l10 0"/><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 18l11 0"/><path d="M19 18l1 0"/></svg><span>Gelişmiş ayarlar</span></button>
+        <label class="chk ctAdv" id="colKeepRow"><input type="checkbox" id="colKeep"> Boyalı yerleri koru (tarama boyalı yere taşmaz; aynı renk üstüne boyamak serbest)</label>
       </section>
       <section class="txtsec">
         <h2>Yazı <span class="hint">kabartma, oyma, renkle boya</span></h2>
@@ -11837,7 +11844,7 @@ function refreshButtons() {
   const lassoU = typeof LASSO !== 'undefined' && penActive() && LASSO.p && LASSO.undo.length, lassoR = typeof LASSO !== 'undefined' && penActive() && LASSO.p && LASSO.redo.length;
   const scU = typeof SCULPT !== 'undefined' && SCULPT.active && S.module === 'sculpt' && (SCULPT.undo.length > 0 || (JT.step === 2 && !!JT.idx)), scR = typeof SCULPT !== 'undefined' && SCULPT.active && S.module === 'sculpt' && SCULPT.redo.length > 0;   // v3.80: üstteki ↶ ↷ fırça darbelerini de saysın
   $('btnUndo').disabled = !has || b || p || (S.h <= 0 && !lassoU && !scU && !(typeof COL !== 'undefined' && S.module === 'color' && COL.undo.length) && !(typeof SEP !== 'undefined' && sepLike() && SEP.tool === 'brush' && SEP.regHist && SEP.regHist.length));
-  $('btnRedo').disabled = !has || b || p || (S.h >= S.history.length - 1 && !lassoR && !scR);
+  $('btnRedo').disabled = !has || b || p || (S.h >= S.history.length - 1 && !lassoR && !scR && !(S.module === 'color' && flow.redo.length));
   if (typeof SEP !== 'undefined') {
     const busyish = !has || b || p;
     $('btnFindCut').disabled = busyish || !(SEP.painted.size || (SEP.reg && SEP.reg.count));
@@ -12103,6 +12110,7 @@ function smartUndo() {
   if (S.busy) { undoWhenIdle(); return; }
   if (typeof SCULPT !== 'undefined' && SCULPT.active && S.module === 'sculpt' && (SCULPT.undo.length || (JT.step === 2 && JT.idx))) { sculptUndoStroke(); scInfo(); return; }
   if (typeof PIM !== 'undefined' && PIM.on && (PIM.pos || PIM.staged.length)) { pimClear(); return; }
+  if (S.module === 'color' && S.sub !== 'text' && pbUndo()) return;
   if (typeof SEP !== 'undefined' && sepLike() && SEP.tool === 'poly' && POLY.hist.length && !S.busy) { polyUndo(); return; }
   if (typeof SEP !== 'undefined' && sepLike() && SEP.tool === 'brush' && SEP.regHist && SEP.regHist.length && !S.busy) { regionUndo(); return; }
   if (S.module === 'color' && COL.undo.length && !S.busy) { colUndo(); return; }
@@ -12112,6 +12120,7 @@ function smartUndo() {
 function smartRedo() {
   if (typeof SCULPT !== 'undefined' && SCULPT.active && S.module === 'sculpt') { if (SCULPT.redo.length) { sculptRedoStroke(); scInfo(); } return; }
   if (penActive() && LASSO.p === selPiece() && LASSO.redo.length) { if (!S.busy) lassoRedo(); return; }
+  if (S.module === 'color' && flow.redo.length) { if (!S.busy) $('flowRedo').click(); return; }
   redo();
 }
 $('btnUndo').addEventListener('click', smartUndo);
@@ -13385,7 +13394,7 @@ async function requestModule(id) {
   }
   setModule(id);
 }
-function setSub(v) { S.sub = v || ''; if (S.sub) document.body.dataset.sub = S.sub; else delete document.body.dataset.sub; if (typeof renderWorkshops === 'function') renderWorkshops(); }
+function setSub(v) { setTimeout(pbApply, 0); S.sub = v || ''; if (S.sub) document.body.dataset.sub = S.sub; else delete document.body.dataset.sub; if (typeof renderWorkshops === 'function') renderWorkshops(); }
 // v3.86: tek Parçalar listesi; bulunulan bölümün paneline taşınır (Böl'de yerinde, Pin ve Mil'de panelin en üstünde)
 let _partsHome=null;
 function movePartsSec(id){
@@ -14078,7 +14087,7 @@ function drawPaint() {
     let c = cm ? (cpal[cm[f]] || cpal[0]) : base;
     if (parts && !(cm && cm[f])) c = smartPartColor(parts, f);   // Renk'te boyalı yer kendi rengini korur
     if (rs && rs[f] && !window.__cpLive) c = cols[lab[f]];
-    else if (painted.has(f)) c = seedC;
+    else if (painted.has(f) && !window.__cpLive) c = seedC;
     if (neg.size && neg.has(f) && !(rs && rs[f])) c = negC;
     const o = f * 9;
     col[o] = col[o + 3] = col[o + 6] = c.r; col[o + 1] = col[o + 4] = col[o + 7] = c.g; col[o + 2] = col[o + 5] = col[o + 8] = c.b;
@@ -14242,6 +14251,7 @@ function applySepControls() {
   const brush = (sepLike() && ((SEP.tool === 'brush' && SEP.brushMode !== 'click' && SEP.brushMode !== 'smart') || SEP.tool === 'pen')) || splitPaint || pinPick;
   if (!(sepLike() && SEP.tool === 'brush')) brushCursor.visible = false;
   if (!splitPaint && typeof splitBrushCursor !== 'undefined') splitBrushCursor.visible = false;
+  if (S.module === 'color' && $('flowMode').value !== 'off') { controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }; $('stage').classList.add('picking'); return; }   // v3.90: doğrudan boyama; boş yerden sürükleyince döner
   controls.mouseButtons = brush
     ? { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
@@ -15307,7 +15317,7 @@ $('sgApply').addEventListener('click', () => {
   }
   colEndStroke();
   s.gcol.fill(-1); s.chk.clear(); s.dirty = true; sgRender(); drawPaint(); updatePaintCount();
-  log(`${parts.size} gruba renk verildi, ${fmt(tot)} üçgen boyandı.` + (skipped ? ` (${fmt(skipped)} boyalı üçgen korundu)` : '') + ' Geri almak için “Son boyamayı geri al”.', 'ok');
+  log(`${parts.size} gruba renk verildi, ${fmt(tot)} üçgen boyandı.` + (skipped ? ` (${fmt(skipped)} boyalı üçgen korundu)` : '') + ' Geri almak için Ctrl+Z.', 'ok');
 });
 let downAt = null;
 canvas.addEventListener('pointerdown', (e) => {
@@ -17926,9 +17936,10 @@ async function scanRegion(singleFace = null, seedList = null, opt = {}) {
     seeds = left;
   }
   if (!seeds.length) { log(r.sel ? 'Yeni boyanmış yer yok. Eksik yere boyayıp tekrar tarayın.' : 'Önce parçanın üstüne kısa bir fırça darbesi atın.', 'warn'); return; }
+  const paint0 = click ? new Set(SEP.painted) : null;   // v3.90: geri alınca tıklanan yerin izi kalmasın
   if (click) for (const f of seeds) SEP.painted.add(f);
   let g = await runTask('Bölge taranıyor', (ctx) => growRegion(p._S, p._nb, p._rd, seeds, o, ctx, Math.round(nt * 0.7), colBlock(p, r.cut)));
-  if (!g) return;
+  if (!g) { if (paint0) { SEP.painted = paint0; drawPaintSoon(); } return; }
   // v2.115: Tıkla-seç modelin yarısından fazlasını kapladıysa sıkı eşiklerle (hassas) bir kez daha tara; küçük olan kalır
   if (click && g.order.length > nt * 0.5) {
     const o2 = regionOptions({ precise: true, creaseDeg: +$('regCrease').value, concaveDeg: +$('regConcave').value, seamSens: +$('regSens').value, concaveOnly: $('regConcaveOnly').checked, smartSeam: $('regSmart').checked, neck: $('regNeck') ? $('regNeck').checked : true });
@@ -17936,7 +17947,7 @@ async function scanRegion(singleFace = null, seedList = null, opt = {}) {
     if (!g2) return;
     if (g2.order.length < g.order.length) { g = g2; log('Tıkla-seç: ilk tarama modelin yarısından fazlasını kapladı; sıkı eşiklerle daraltıldı.', 'warn'); }
   }
-  pushRegUndo();
+  pushRegUndo(); if (paint0) SEP.regHist[SEP.regHist.length - 1].painted = paint0;
   // Önceki bölge taban olur (yeni tarama ona EKLENİR)
   if (r.sel) { const b = new Set(); for (let f = 0; f < r.sel.length; f++) if (r.sel[f]) b.add(f); r.base = b; }
   r.order = g.order;
@@ -21726,7 +21737,7 @@ async function desenReceive(buf, info) {
   if (r.carry) { COL.maps.set(r.mesh, r.carry.nm); log('Renk atamaları yeni yüzeye taşındı.', 'ok'); }
   try { resetRegion(); clearCut(); clearGroup(paintGroup); if (SEP.seg) hideSegView(); SEP.seg = null; } catch (e) { console.warn(e); }   // eski modelin seçimi yeni üçgen sırasına uymaz
   setTimeout(() => { if (S.module === 'texture') { prepareSelSoon(); updateBrushField(); updatePaintCount(); } }, 150);
-  log(`Desen uygulandı (${info.pattern || ''}): ${fmt(before)} → ${fmt(r.diag.triangles)} üçgen. ${r.diag.healthy ? 'Model kapalı ve sağlıklı.' : 'Dikkat: model sorunlu görünüyor, Mesh onarımına bakın.'} Geri almak için Ctrl+Z.`, r.diag.healthy ? '' : 'warn');
+  log(`Desen uygulandı (${info.pattern || info.label || ''}): ${fmt(before)} → ${fmt(r.diag.triangles)} üçgen. ${r.diag.healthy ? 'Model kapalı ve sağlıklı.' : 'Dikkat: model sorunlu görünüyor, Mesh onarımına bakın.'} Geri almak için Ctrl+Z.`, r.diag.healthy ? '' : 'warn');
 }
 window.addEventListener('message', (e) => {
   if (!DESEN.frame || e.source !== DESEN.frame.contentWindow) return;
@@ -22396,9 +22407,10 @@ $('flowClear').onclick=flowReset;
 $('flowUndo').onclick=()=>{flowFinish();marks9();colUndo();flow.last=null;flow.mask=null};
 $('flowRedo').onclick=()=>{
  const a=flow.redo.pop();if(!a)return;marks9();
+ if(a.palX&&COL.pal.length<a.pal0+a.palX.length){if(COL.pal.length!==a.pal0){flow.redo=[];refreshButtons();return log('Renkler değişti, yinelenecek adım silindi.','warn')}COL.pal=[...COL.pal,...a.palX];colPalRender()}
  const left=flow.redo.slice();COL.stroke={recs:new Map()};
  for(const [p,r] of a.recs){const sets=new Map();r.f.forEach((f,i)=>{if(!sets.has(r.after[i]))sets.set(r.after[i],[]);sets.get(r.after[i]).push(f)});for(const [k,g] of sets)colPaint(p,g,k)}
- colEndStroke();flow.redo=left
+ colEndStroke();const n=COL.undo.at(-1);if(a.palX&&n)Object.assign(n,{pal0:a.pal0,palX:a.palX});flow.redo=left;refreshButtons()
 };
 function flowRadius(){return Math.min(500,Math.max(.1,+$('flowSize').value||6))/2}
 function flowDab(e,alt){
@@ -22411,7 +22423,7 @@ window.addEventListener('pointerdown',e=>{
  if(S.module!=='color'||fm()==='off'||e.target!==canvas||e.button!==0||S.busy||S.pending||!COL.ready||flow.id!=null)return;
  const h=colHit(e);if(!h)return;
  e.stopImmediatePropagation();e.preventDefault();
- if(fm()==='pick'){COL.act=colMap(h.p)[h.face];colPalRender();return}
+ if(fm()==='pick'){COL.act=colMap(h.p)[h.face];colPalRender();pbPick(false);return}
  if(fm()==='point'){
  if(flow.pts.length&&flow.p!==h.p)return log(trText('Aynı parçada bir nokta seçin.'));
  if(flow.pts.some(s=>s.f===h.face))return;
@@ -22485,7 +22497,7 @@ $('flowApply').onclick=()=>{
  if(z>.5+.42*((h>>>0)/4294967296-.5))i++}
  const k=ids[i];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f)
  }
- COL.pal=pal;colPalRender();COL.stroke={recs:new Map()};for(const [k,g] of groups)colPaint(p,g,k);colEndStroke();flow.last=COL.undo.at(-1);flow.mask=mask;colRecolorAll();
+ const pal0=COL.pal.length;COL.pal=pal;colPalRender();COL.stroke={recs:new Map()};for(const [k,g] of groups)colPaint(p,g,k);colEndStroke();flow.last=COL.undo.at(-1);if(flow.last&&pal.length>pal0)Object.assign(flow.last,{pal0,palX:pal.slice(pal0)});flow.mask=mask;colRecolorAll();
  $('flowInfo').textContent=trText('Kullanılan ton sayısı:')+' '+groups.size
 };
 
@@ -22505,9 +22517,9 @@ function colEnter(keep) {
   const slot = $('colToolSlot');
   for (const id of COLHOME.nodes) { const n = $(id); if (!n || n.parentNode === slot) continue; const mk = document.createComment('col-home-' + id); n.parentNode.insertBefore(mk, n); COLHOME.marks[id] = mk; slot.appendChild(n); }
   modelGroup.visible = false; COL.group.visible = true; colPalRender(); applySepControls();
-  colRebuild().then(() => { if (S.module === 'color') { updateBrushField(); updatePaintCount(); if (SEP.tool === 'auto') showSegView(); if (keep) drawPaintSoon(); } });
+  colRebuild().then(() => { if (S.module === 'color') { updateBrushField(); updatePaintCount(); if (SEP.tool === 'auto') showSegView(); if (keep) drawPaintSoon(); pbEnter(keep); } });
 }
-function colLeave(keep) { flowReset();$('flowMode').value='off';
+function colLeave(keep) { pbLeave(); flowReset();$('flowMode').value='off';
   colBrushSwap(false); if (!keep) { resetRegion(); clearCut(); hideSegView(); clearGroup(paintGroup); } const c = cur(); if (c) for (let i = 0; i < piecesOf(c).length; i++) setPieceMeshVisible(i, true);
   for (const id of COLHOME.nodes) { const n = $(id), mk = COLHOME.marks[id]; if (n && mk && mk.parentNode) { mk.parentNode.insertBefore(n, mk); mk.remove(); delete COLHOME.marks[id]; } }
   modelGroup.visible = true; COL.group.visible = false; brushCursor.visible = false; applySepControls(); invalidateRender(6);
@@ -22554,7 +22566,7 @@ $('colApplyRegion').addEventListener('click', () => {
 });
 function colPalRender() {
   $('colPal').innerHTML = COL.pal.map((x, i) => `<button class="csw${i === COL.act ? ' on' : ''}${i === 0 ? ' base' : ''}" data-ci="${i}" style="background-color:${escAttr(safeCol(x.c))}" title="${escAttr(x.n)}${i === 0 ? ' (boyanmamış / silgi)' : ''}"></button>`).join('');
-  $('colHex').value = COL.pal[COL.act].c; $('colDel').disabled = COL.act === 0; $('colAdd').disabled = COL.pal.length >= 16; colKartMark();
+  $('colHex').value = COL.pal[COL.act].c; $('colDel').disabled = COL.act === 0; $('colAdd').disabled = COL.pal.length >= 16; colKartMark(); $('colName').textContent = COL.pal[COL.act].n;
 }
 const KARTELA = [["Bordo", "#7b1e2b"], ["Koyu kırmızı", "#b71c1c"], ["Ateş", "#f44336"], ["Mercan", "#ff6f61"], ["Somon", "#fa8072"], ["Gül kurusu", "#c48b9f"], ["Pembe", "#f06292"], ["Fuşya", "#d81b60"], ["Açık pembe", "#f8bbd0"], ["Magenta", "#c2185b"], ["Koyu turuncu", "#e65100"], ["Turuncu", "#ff9800"], ["Şeftali", "#ffcc80"], ["Kayısı", "#ffab76"], ["Altın sarısı", "#ffc107"], ["Limon", "#ffee58"], ["Krem", "#fff3c4"], ["Hardal", "#c9a227"], ["Bej", "#e0cda9"], ["Koyu yeşil", "#1b5e20"], ["Orman", "#2e7d32"], ["Çimen", "#7cb342"], ["Limon yeşili", "#c0ca33"], ["Nane", "#80cbc4"], ["Zeytin", "#808000"], ["Fıstık yeşili", "#aed581"], ["Zümrüt", "#00a86b"], ["Turkuaz", "#00acc1"], ["Petrol", "#006064"], ["Gök mavisi", "#4fc3f7"], ["Açık mavi", "#90caf9"], ["Koyu mavi", "#0d47a1"], ["Lacivert", "#1a237e"], ["Kobalt", "#1565c0"], ["Bebek mavisi", "#b3e5fc"], ["Mor", "#8e24aa"], ["Koyu mor", "#4a148c"], ["Lavanta", "#b39ddb"], ["Eflatun", "#ce93d8"], ["Erik", "#6a1b4d"], ["Çivit", "#5c6bc0"], ["Kahverengi", "#795548"], ["Çikolata", "#4e342e"], ["Kestane", "#8d4e2a"], ["Karamel", "#c68642"], ["Ten", "#e8b898"], ["Kum", "#d7c4a3"], ["Kiremit", "#c0614a"], ["Antrasit", "#37474f"], ["Koyu gri", "#424242"], ["Gri", "#9e9e9e"], ["Açık gri", "#cfd8dc"], ["Gümüş", "#c0c0c0"], ["Kömür", "#212121"], ["Kemik", "#f5f1e6"], ["Altın", "#d4af37"], ["Bakır", "#b87333"], ["Bronz", "#cd7f32"], ["Pirinç", "#b5a642"], ["Çelik", "#71797e"], ["Neon yeşil", "#39ff14"], ["Neon pembe", "#ff2bd6"], ["Neon sarı", "#e6ff00"], ["Neon turuncu", "#ff6700"]];
 $('colKart').innerHTML = KARTELA.map((k, i) => `<button data-ki="${i}" style="background-color:${k[1]}" title="${k[0]}"></button>`).join('');
@@ -22566,7 +22578,7 @@ $('colKart').addEventListener('click', (e) => {
   if (COL.pal.length < 16) { COL.pal.push({ n: k[0], c: k[1] }); COL.act = COL.pal.length - 1; colPalRender(); return; }
   const t = COL.act === 0 ? COL.pal.length - 1 : COL.act; COL.pal[t] = { n: k[0], c: k[1] }; COL.act = t; colPalRender(); colRecolorAll();
 });
-$('colPal').addEventListener('click', (e) => { const b = e.target.closest('[data-ci]'); if (!b) return; COL.act = +b.dataset.ci; colPalRender(); });
+$('colPal').addEventListener('click', (e) => { const b = e.target.closest('[data-ci]'); if (!b) return; COL.act = +b.dataset.ci; colPalRender(); if (COLT.t === 'erase' && COL.act) pbSet('brush'); });
 $('colHex').addEventListener('input', () => { COL.pal[COL.act].c = $('colHex').value; colPalRender(); colRecolorAll(); });
 $('colAdd').addEventListener('click', () => { if (COL.pal.length >= 16) return; const c = COL_EXTRA[(COL.pal.length - 7 + COL_EXTRA.length) % COL_EXTRA.length]; COL.pal.push({ n: 'Renk ' + COL.pal.length, c }); COL.act = COL.pal.length - 1; colPalRender(); });
 $('colDel').addEventListener('click', () => {
@@ -22580,7 +22592,7 @@ function colLegend() {
   const cnt = new Array(COL.pal.length).fill(0); let tot = 0;
   for (const p of piecesOf(c)) { const m = colMap(p); tot += m.length; for (let f = 0; f < m.length; f++) cnt[m[f]]++; }
   const fil = new Map(); { let q = 1; fil.set(0, 1); cnt.forEach((n, i) => { if (i > 0 && n) fil.set(i, ++q); }); }
-  const rows = cnt.map((n, i) => n ? `<div><i style="background:${escAttr(safeCol(COL.pal[i].c))}"></i>${escHtml(COL.pal[i].n)}: ${fmt(n)} üçgen (%${(n / Math.max(1, tot) * 100).toFixed(1)})${i === 0 ? ' · filament 1' : ' · filament ' + (fil.get(i) || '?')}</div>` : '').join('');
+  const rows = cnt.map((n, i) => n ? `<div><i style="background:${escAttr(safeCol(COL.pal[i].c))}"></i><span>${escHtml(COL.pal[i].n)}</span><em>%${fmt(n / Math.max(1, tot) * 100, 1)}</em><em>${i === 0 ? 'filament 1' : 'filament ' + (fil.get(i) || '?')}</em></div>` : '').join('');
   el.innerHTML = rows || '<div>Henüz boyanmadı.</div>';
 }
 // --- vuruş / boyama ---
@@ -22604,13 +22616,14 @@ function colPaint(p, faces, val) {
   if (col && n) { col.needsUpdate = true; invalidateRender(2); }
   return n;
 }
-function colEndStroke() { const s = COL.stroke; COL.stroke = null; if (s && [...s.recs.values()].some(r => r.f.length)) { flow.redo=[];COL.undo.push(s); if (COL.undo.length > 60) COL.undo.shift(); colLegend(); } }
+function colEndStroke() { const s = COL.stroke; COL.stroke = null; if (s && [...s.recs.values()].some(r => r.f.length)) { flow.redo=[];COL.undo.push(s); if (COL.undo.length > 60) COL.undo.shift(); colLegend(); refreshButtons(); } }
 function colUndo() {
   const s = COL.undo.pop(); if (!s) return false;for(const [p,r] of s.recs){const m=colMap(p);r.after=r.f.map(f=>m[f])}flow.redo.push(s);
   for (const [p, r] of s.recs) { const m = colMap(p), col = p._cmesh && p._cmesh.geometry.getAttribute('color');
     for (let i = r.f.length - 1; i >= 0; i--) { const f = r.f[i]; m[f] = r.o[i]; if (col) { const rgb = colRgb(m[f]); for (let k = 0; k < 3; k++) { col.array[f * 9 + k * 3] = rgb[0]; col.array[f * 9 + k * 3 + 1] = rgb[1]; col.array[f * 9 + k * 3 + 2] = rgb[2]; } } }
     if (col) col.needsUpdate = true; }
-  invalidateRender(3); colLegend(); return true;
+  if (s.palX && COL.pal.length === s.pal0 + s.palX.length) { COL.pal = COL.pal.slice(0, s.pal0); COL.act = Math.min(COL.act, s.pal0 - 1); colPalRender(); }   // v3.90: gradyanın eklediği tonlar
+  invalidateRender(3); colLegend(); refreshButtons(); return true;
 }
 function colDab(q, alt) { const h = colHit(q); if (!h) return; colPaint(h.p, colBrushFaces(h.p, h, colRadius()), colValue(alt)); }
 function colBrushPx(e) { const h = colHit(e); if (!h) return 8; const d = camera.position.distanceTo(h.point), r = canvas.getBoundingClientRect(); return colRadius() / Math.max(2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / r.height, 1e-9); }
@@ -22622,7 +22635,7 @@ function colStrokeTo(e) {
   COL.last = b;
 }
 function colFill(h, alt) {
-  const p = h.p, m = colMap(p), nb = p._nb, deg = p._rd.deg, lim = +($('colAngle')?.value) || 30, seed = m[h.face], val = colValue(alt); if (seed === val) return;
+  const p = h.p, m = colMap(p), nb = p._nb, deg = p._rd.deg, lim = +($('colAngle')?.value) || 30, seed = m[h.face], val = colValue(alt); if (seed === val) { log('Burası zaten bu renk.'); return; }
   const seen = new Uint8Array(m.length), q = [h.face], out = []; seen[h.face] = 1;
   while (q.length) { const f = q.pop(); out.push(f); for (let k = 0; k < 3; k++) { const g = nb[f * 3 + k]; if (g < 0 || seen[g] || m[g] !== seed || deg[f * 3 + k] > lim) continue; seen[g] = 1; q.push(g); } }
   colPaint(p, out, val);
@@ -23038,25 +23051,27 @@ async function cpGroups(p, my) {
 }
 async function cpLive() {
   if (S.module !== 'color' || S.busy || !$('cpLiveOn') || !$('cpLiveOn').checked) return;
+  if (COLT.t !== 'pattern' || (COLT.scope === 'click' && !colSelection())) return;   // v3.90: yalnız Desen aracı açıkken ve bir yer seçiliyken
   const my = ++CP.token, p = await ensureSelReady(); if (!p || !p._S || my !== CP.token) return;
   const r = await cpGroups(p, my); if (!r || my !== CP.token) return;
   cpUndoLive();
   COL.stroke = { recs: new Map() }; for (const [idx, fs] of r.groups) colPaint(p, fs, idx);
-  colEndStroke(); CP.stroke = cpTop(); CP.mask = r.mask;
+  colEndStroke(); CP.stroke = cpTop(); CP.mask = r.mask; CP.p = p;
   window.__cpLive = true; drawPaintSoon(); invalidateRender(3);
 }
 function cpSchedule() { if (S.module !== 'color') return; clearTimeout(CP.timer); CP.timer = setTimeout(cpLive, 160); }
 for (const id of ['cpPat', 'cpC0', 'cpC1', 'cpC2', 'cpC3', 'cpC4', 'cpSize', 'cpSizeN', 'cpAng', 'cpAngN', 'cpSeed', 'cpSeedN']) { const e = $(id); e.addEventListener('input', cpSchedule); e.addEventListener('change', cpSchedule); }
 $('cpLiveOn').addEventListener('change', () => { if ($('cpLiveOn').checked) cpSchedule(); else { cpUndoLive(); cpDrop(); } });
-setInterval(() => { if (!CP.stroke) return; const p = selPiece(); if (S.module !== 'color' || !p || cpTop() !== CP.stroke || cpSelMask(p) !== CP.mask) cpDrop(); }, 300);
+setInterval(() => { if (!CP.stroke) return; const p = selPiece(); if (S.module !== 'color' || !p || cpTop() !== CP.stroke || cpSig(cpSelMask(p)) !== cpSig(CP.mask)) cpDrop(); }, 300);
 $('cpApply').addEventListener('click', async () => {
   if (S.busy) return;
+  if (COLT.scope === 'click' && !colSelection()) { log('Önce modelde bir yere tıkla ya da “Bütün modele”yi seç.', 'warn'); return; }
   clearTimeout(CP.timer);
   const _lv = +($('cpRefine') && $('cpRefine').value) || 0;
   if (_lv > 0) { cpUndoLive(); try { window.__cpLive = false; } catch (e) {} if (await cpRefineApply(_lv)) return; }
   if (CP.stroke && cpTop() === CP.stroke) {   // önizleme zaten boyalı: kesinleştir, seçimi bırak ki sonuç görünsün
     CP.stroke = null; CP.token++; window.__cpLive = false; resetRegion(); try { drawPaintSoon(); } catch (e) {} invalidateRender(3);
-    log('Desen uygulandı. Geri almak için “Son boyamayı geri al”.', 'ok'); colLegend(); return;
+    log('Desen uygulandı. Geri almak için Ctrl+Z.', 'ok'); colLegend(); return;
   }
   cpUndoLive();
   const p = await ensureSelReady(); if (!p || !p._S) return;
@@ -23082,7 +23097,7 @@ $('cpApply').addEventListener('click', async () => {
   for (const [idx, fs] of groups) tot += colPaint(p, fs, idx);
   colEndStroke(); colLegend(); try { window.__cpLive = false; resetRegion(); drawPaintSoon(); } catch (e) {} invalidateRender(3);
   const cnt = [...groups].map(([i, fs]) => `${i === 0 ? 'Zemin' : COL.pal[i].n}: ${fmt(fs.length)}`).join(', ');
-  log(`${CPAT[name] ? $('cpPat').selectedOptions[0].textContent : name} uygulandı (${mask ? 'seçili bölge' : 'bütün parça'}): ${cnt}. Geri almak için “Son boyamayı geri al”.`, 'ok');
+  log(`${CPAT[name] ? $('cpPat').selectedOptions[0].textContent : name} uygulandı (${mask ? 'seçili bölge' : 'bütün parça'}): ${cnt}. Geri almak için Ctrl+Z.`, 'ok');
 });
 // v3.65: Kesilmiş modelde bütün parçalara aynı deseni tek seferde uygula. Desen parçaların ortak (birleşik) ölçüsüne göre hesaplanır,
 // böylece lekeler / çizgiler kesim yerlerinde kopmadan devam eder. Tek adımda geri alınır ("Son boyamayı geri al").
@@ -23116,9 +23131,109 @@ $('cpApplyAll').addEventListener('click', async () => {
   COL.stroke = { recs: new Map() };
   for (const [p, groups] of per) for (const [idx, fs] of groups) colPaint(p, fs, idx);
   colEndStroke(); colLegend(); try { window.__cpLive = false; resetRegion(); drawPaintSoon(); } catch (e) {} invalidateRender(3);
-  log(`${$('cpPat').selectedOptions[0].textContent} ${ps.length} parçanın hepsine birlikte uygulandı (desen parçalar arasında kesintisiz). Geri almak için “Son boyamayı geri al”.`, 'ok');
+  log(`${$('cpPat').selectedOptions[0].textContent} ${ps.length} parçanın hepsine birlikte uygulandı (desen parçalar arasında kesintisiz). Geri almak için Ctrl+Z.`, 'ok');
 });
 cpFillSelects(true); cpXBuild(); cpInfo();
+
+// ===== v3.90 — sade boyama paneli: renk seç → araç seç → boya =====
+// Boyama motoru aynıdır; burada yalnız hangi aracın açık olduğu, ayarları ve geri al sırası yönetilir.
+var COLT = { t: 'brush', prev: 'brush', scope: 'click', keep: { region: true }, regTool: 'brush', regMode: 'add', tok: 0, sig: '', sized: null, h0: 0 };
+const CT_FLOW = { brush: 'brush', erase: 'erase', fill: 'fill', grad: 'point', region: 'off', pattern: 'off' };
+const CT_HINT = { brush: 'Modelin üstünde sürükle, hemen boyar.', erase: 'Modelin üstünde sürükle, boyayı siler.', fill: 'Bir yere tıkla, keskin kenara kadar boyanır.', region: 'Önce yeri seç, sonra alttaki düğmeye bas.', pattern: 'Deseni seç, modelde bir yere tıkla.', grad: 'Renk seç, noktaya tıkla. En az iki nokta koy.', pick: 'Modelde bir yere tıkla, oranın rengi seçilsin.' };
+function cpSig(m) { if (!m) return 'yok'; let n = 0, h = 0; for (let i = 0; i < m.length; i++) if (m[i]) { n++; h = Math.imul(h ^ i, 16777619); } return n + ':' + h; }
+function pbHint() { $('colHint').textContent = $('flowMode').value === 'pick' ? CT_HINT.pick : COLT.t === 'pattern' && COLT.scope === 'all' ? 'Deseni seç, bütün modelde görünür.' : CT_HINT[COLT.t]; }
+function pbUi() {
+  document.body.dataset.ct = COLT.t;
+  for (const b of $('colTools').children) b.setAttribute('aria-pressed', String(b.dataset.ct === COLT.t));
+  $('colPick').setAttribute('aria-pressed', String($('flowMode').value === 'pick'));
+  $('colKeep').checked = !!COLT.keep[COLT.t];
+  const c = cur(); $('cpApplyAll').style.display = c && piecesOf(c).length > 1 ? '' : 'none';
+  pbHint();
+}
+function pbMode(v) { const f = $('flowMode'); if (f.value !== v) { f.value = v; f.onchange(); } applySepControls(); }
+function pbFlowOn() { return S.module === 'color' && $('flowMode').value !== 'off'; }
+// Ortak seçim aracını (Parçala ile aynı) istenen duruma getirir; model hazırlanıyorsa bitmesini bekler
+async function pbSepTo(tool, mode) {
+  const my = ++COLT.tok; for (let i = 0; i < 1200 && (S.busy || !COL.ready); i++) { await new Promise(r => setTimeout(r, 50)); if (my !== COLT.tok) return false; }
+  if (my !== COLT.tok || S.module !== 'color') return false;
+  if (SEP.tool !== tool) $('toolSeg').querySelector(`[data-t="${tool}"]`)?.click();
+  if (mode && SEP.brushMode !== mode) $('brushSeg').querySelector(`[data-b="${mode}"]`)?.click();
+  return true;
+}
+function pbApply() {
+  if (S.module !== 'color') return;
+  if (S.sub === 'text') { pbMode('off'); pbSepTo('brush', 'add'); return; }
+  const t = COLT.t; pbMode(CT_FLOW[t]); pbUi();
+  if (t === 'pattern') { cpThumbs(); pbSepTo('brush', 'click').then(ok => { if (ok && COLT.t === 'pattern') { COLT.sig = ''; if (COLT.scope === 'all') cpSchedule(); } }); }
+  else pbSepTo(t === 'region' ? COLT.regTool : 'brush', t === 'region' ? COLT.regMode : 'add').then(ok => { if (ok && pbFlowOn()) { clearGroup(paintGroup); invalidateRender(3); } });
+  if ((t === 'brush' || t === 'erase') && cur() && COLT.sized !== S.name) { COLT.sized = S.name; pbSize(Math.max(0.2, cur().diag.bbox.diag * 0.06)); }
+}
+function pbKeepRegion() { if (COLT.t === 'region' && S.module === 'color') { if (['brush', 'pen', 'axis'].includes(SEP.tool)) COLT.regTool = SEP.tool; COLT.regMode = SEP.brushMode; } }
+function pbSet(t) {
+  if (!CT_FLOW[t]) return; pbKeepRegion();
+  if (COLT.t === 'pattern' && t !== 'pattern') { clearTimeout(CP.timer); if (CP.stroke) { cpDrop(); resetRegion(); } }   // desen boyalı kalır (Ctrl+Z ile gider), seçim bırakılır
+  if (flow.pts.length && t !== 'grad') flowReset();
+  COLT.t = t; pbApply();
+}
+function pbPick(on) { if (on) { flowFinish(); pbMode('pick'); } else pbMode(CT_FLOW[COLT.t]); pbUi(); }
+function pbEnter(keep) { COLT.h0 = S.h; if (keep && colSelection()) { COLT.t = 'region'; COLT.regTool = ['brush', 'pen', 'axis'].includes(SEP.tool) ? SEP.tool : 'brush'; COLT.regMode = SEP.brushMode; } pbApply(); }
+function pbLeave() { COLT.tok++; pbKeepRegion(); clearTimeout(CP.timer); if (CP.stroke) cpDrop();
+  if (COLT.t === 'pattern' && SEP.brushMode !== 'add') { sensSwap(SEP.brushMode, 'add'); SEP.brushMode = 'add'; $('smartBox').style.display = 'none'; $('clickHelp').style.display = 'none'; $('brushSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.b === 'add')); } }
+// Tek "geri al": önce açık aracın kendi son adımı, sonra boyama, en son model geçmişi
+function pbUndo() {
+  if (S.busy) return false; const t = COLT.t;
+  if (t === 'region') return false;
+  if (t === 'grad' && flow.pts.length && !flow.last) { flow.pts.pop(); flowList(); return true; }
+  if (t === 'pattern') { const live = CP.stroke && cpTop() === CP.stroke; if (live) { cpUndoLive(); cpDrop(); }
+    if (SEP.regHist && SEP.regHist.length) { regionUndo(); return true; } if (live) { if (COLT.scope === 'click') resetRegion(); drawPaintSoon(); return true; } }
+  if (COL.undo.length) { flowFinish(); marks9(); colUndo(); flow.last = null; flow.mask = null; return true; }
+  if (S.h <= COLT.h0) { log('Geri alınacak boyama kalmadı.'); return true; }   // boyamaya girmeden önceki işler (onarım, kesim) buradan geri alınmaz
+  undo(); return true;
+}
+// Fırça boyu: kaydırıcı ince boylarda hassas, büyük boylarda hızlıdır
+const pbMax = () => Math.max(2, cur() ? cur().diag.bbox.diag * 0.6 : 60);
+function pbSize(mm) { mm = Math.min(500, Math.max(0.1, mm)); $('flowSize').value = String(+mm.toFixed(mm < 10 ? 1 : 0)); pbSizeR(); }
+function pbSizeR() { const v = +$('flowSize').value || 1; $('flowSizeR').value = String(Math.round(100 * Math.log(Math.max(0.1, v) / 0.1) / Math.log(pbMax() / 0.1))); }
+$('flowSizeR').addEventListener('input', () => { const v = 0.1 * Math.pow(pbMax() / 0.1, +$('flowSizeR').value / 100); $('flowSize').value = String(+v.toFixed(v < 10 ? 1 : 0)); });
+$('flowSize').addEventListener('input', pbSizeR);
+$('colAngleR').addEventListener('input', () => { $('colAngle').value = $('colAngleR').value; }); $('colAngle').addEventListener('input', () => { $('colAngleR').value = $('colAngle').value; });
+$('colTools').addEventListener('click', (e) => { const b = e.target.closest('[data-ct]'); if (b) pbSet(b.dataset.ct); });
+$('colPick').addEventListener('click', () => pbPick($('flowMode').value !== 'pick'));
+$('colMore').addEventListener('click', () => { const b = $('colKartBox'); b.hidden = !b.hidden; $('colMore').setAttribute('aria-expanded', String(!b.hidden)); });
+$('colAdd').addEventListener('click', () => { try { $('colHex').showPicker(); } catch (e) {} });
+$('colKeep').addEventListener('change', () => { COLT.keep[COLT.t] = $('colKeep').checked; });
+{ const set = (on) => { document.body.classList.toggle('ctadv', on); $('colAdvBtn').setAttribute('aria-expanded', String(on)); }; let on = false; try { on = localStorage.getItem('stlizeCtAdv') === '1'; } catch (e) {} set(on);
+  $('colAdvBtn').addEventListener('click', () => { on = !document.body.classList.contains('ctadv'); set(on); try { localStorage.setItem('stlizeCtAdv', on ? '1' : '0'); } catch (e) {} }); }
+window.addEventListener('keydown', (e) => {
+  if ((e.key !== '[' && e.key !== ']') || e.ctrlKey || e.metaKey || S.module !== 'color' || S.sub === 'text' || !['brush', 'erase'].includes(COLT.t) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') && e.target.type !== 'range') return;
+  e.preventDefault(); e.stopImmediatePropagation(); const v = +$('flowSize').value || 1, n = e.key === ']' ? v * 1.15 : v / 1.15; pbSize(e.key === ']' ? Math.max(v + 0.1, n) : Math.min(v - 0.1, n));
+}, true);
+// Desen: nereye + küçük resimli desen listesi
+$('cpScope').addEventListener('click', (e) => { const v = e.target.dataset.sc; if (!v || v === COLT.scope || S.busy) return; COLT.scope = v; $('cpScope').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sc === v));
+  clearTimeout(CP.timer); cpUndoLive(); cpDrop(); resetRegion(); clearCut(); drawPaintSoon(); updatePaintCount(); COLT.sig = cpSig(null); if (v === 'all') cpSchedule(); pbHint(); });
+let cpThSig = '';
+function cpThumbs() {
+  const box = $('cpThumbs'), sel = $('cpPat'), sig = COL.pal.map(x => x.c).join();
+  if (!box.children.length) for (const op of sel.options) { const b = document.createElement('button'); b.type = 'button'; b.dataset.p = op.value; const cv = document.createElement('canvas'); cv.width = 50; cv.height = 40; const sp = document.createElement('span'); sp.textContent = window.__origText ? window.__origText(op) : op.textContent; b.append(cv, sp); box.append(b); }
+  cpThMark(); if (sig === cpThSig) return; cpThSig = sig;
+  const todo = [...box.children]; const step = () => { const t0 = performance.now(); while (todo.length && performance.now() - t0 < 12) cpThDraw(todo.shift()); if (todo.length) requestAnimationFrame(step); }; step();
+}
+function cpThDraw(b) {
+  const name = b.dataset.p, D = CPAT[name]; if (!D) return; const cv = b.firstChild, g = cv.getContext('2d'), im = g.createImageData(50, 40), s_ = 10, W = 3.4 * s_, a = (CP_ANG[name] || 0) * Math.PI / 180, dx = CP_X[name];
+  const o = { size: s_, ca: Math.cos(a), sa: Math.sin(a), seed: 7, ang: a, x: dx ? dx.map(d => d[1] / 100) : null, bb: { min: [0, 0, 0], max: [W, W, W] } }; cpPrep(name, o);
+  const rgb = D.def.map(i => { const h = (COL.pal[i] || COL.pal[0]).c; return [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)); });
+  for (let j = 0; j < 40; j++) for (let i = 0; i < 50; i++) { const u = i / 50 * W, v = (1 - j / 40) * W * 0.8; let k = 0; try { k = Math.min(D.n - 1, cpSlot(name, u, v * 0.75, v * 0.75, o)); } catch (e) {} const c = rgb[k] || rgb[0], q = (j * 50 + i) * 4; im.data[q] = c[0]; im.data[q + 1] = c[1]; im.data[q + 2] = c[2]; im.data[q + 3] = 255; }
+  g.putImageData(im, 0, 0);
+}
+function cpThMark() { const v = $('cpPat').value; for (const b of $('cpThumbs').children) { const on = b.dataset.p === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
+$('cpThumbs').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; $('cpPat').value = b.dataset.p; $('cpPat').dispatchEvent(new Event('change', { bubbles: true })); cpThMark(); });
+// "Tıkladığım yere": seçim değişince önceki önizleme geri alınır, yenisi çizilir; seçim yokken bütün modele taşmaz
+setInterval(() => {
+  if (S.module !== 'color' || S.sub === 'text' || COLT.t !== 'pattern' || COLT.scope !== 'click' || S.busy || !COL.ready) return;
+  const p = selPiece(); if (!p || !p._S) return; const g = cpSig(cpSelMask(p)); if (g === COLT.sig) return; COLT.sig = g;
+  if (CP.stroke && cpTop() === CP.stroke) { cpUndoLive(); cpDrop(); } if (g !== 'yok') cpSchedule();
+}, 150);
+pbUi();
 
 
 // ---- v3.25: Desen sınırında üçgen inceltme (renk değişen yerdeki üçgenler bölünür, sınır keskinleşir) ----
@@ -25345,6 +25460,8 @@ const G={"de": {"(# STL files; counts in the file names and in dubel_listesi.txt
 {const X={"de": ["schmaler Querschnitt: hier passt höchstens ein Stift #", "Formen angewendet (# Striche). Mit Strg+Z rückgängig, falls es nicht gefällt."], "ru": ["узкое сечение: сюда войдёт штифт не более #", "Лепка применена (мазков: #). Если не нравится, Ctrl+Z."], "zh": ["截面较窄：此处最多可放 # 销钉", "已应用雕刻（# 笔）。不满意可按 Ctrl+Z。"], "es": ["sección estrecha: aquí cabe un pin de máx. #", "Esculpido aplicado (# pinceladas). Si no te gusta, Ctrl+Z."], "fr": ["section étroite : goupille de # au maximum ici", "Sculpture appliquée (# coups). Si cela ne plaît pas, Ctrl+Z."]};for(const L in X){G[L]["narrow section: at most a # pin fits here"]=X[L][0];G[L]["Sculpt applied (# brush strokes). Undo with Ctrl+Z if you don't like it."]=X[L][1];}}
 for(const L in G)window.i18nAdd(L,G[L]);
 delete _trTpl.en;_trCache.clear();})();
+// v3.90 Boyama paneli çevirileri
+(()=>{Object.assign(I18N.en,{"Renk seç": "Pick a colour", "Araç seç": "Pick a tool", "Kova": "Fill", "Gradyan": "Gradient", "Gelişmiş ayarlar": "Advanced settings", "Özel renk ekle": "Add a custom colour", "Yeni renk ekle": "Add a new colour", "Modelden renk al": "Pick a colour from the model", "Bütün modeli boya": "Paint the whole model", "Bütün boyayı sil": "Erase all paint", "Kenarda dur (°)": "Stop at edges (°)", "Tıkladığım yere": "Where I click", "Bütün modele": "Whole model", "Deseni uygula": "Apply pattern", "Modelin üstünde sürükle, hemen boyar.": "Drag on the model, it paints right away.", "Modelin üstünde sürükle, boyayı siler.": "Drag on the model to erase the paint.", "Bir yere tıkla, keskin kenara kadar boyanır.": "Click a spot, it fills up to the sharp edge.", "Önce yeri seç, sonra alttaki düğmeye bas.": "Select the area first, then press the button below.", "Deseni seç, modelde bir yere tıkla.": "Choose a pattern, then click on the model.", "Deseni seç, bütün modelde görünür.": "Choose a pattern, it shows on the whole model.", "Renk seç, noktaya tıkla. En az iki nokta koy.": "Pick a colour, click a point. Place at least two.", "Modelde bir yere tıkla, oranın rengi seçilsin.": "Click on the model to pick the colour there.", "Burası zaten bu renk.": "This spot already has this colour.", "Önce modelde bir yere tıkla ya da “Bütün modele”yi seç.": "Click on the model first, or choose “Whole model”.", "Geri almak için Ctrl+Z.": "Undo with Ctrl+Z.", "Renk seç, araç seç, boya. Her renk bir filament olur.": "Pick a colour, pick a tool, paint. Each colour becomes one filament.", "Seçtiğin yere zebra, kamuflaj gibi desenler boyar.": "Paints patterns such as zebra or camouflage on the chosen area.", "Renkler değişti, yinelenecek adım silindi.": "Colours changed, so the redo step was dropped.", "Geri alınacak boyama kalmadı.": "No painting left to undo.", "Zemin": "Base", "Renk #": "Colour #"});const G={"de": {"Pick a colour": "Farbe wählen", "Pick a tool": "Werkzeug wählen", "Fill": "Füllen", "Gradient": "Verlauf", "Advanced settings": "Erweiterte Einstellungen", "Add a custom colour": "Eigene Farbe hinzufügen", "Add a new colour": "Neue Farbe hinzufügen", "Pick a colour from the model": "Farbe vom Modell aufnehmen", "Paint the whole model": "Ganzes Modell bemalen", "Erase all paint": "Alle Farben entfernen", "Stop at edges (°)": "An Kanten stoppen (°)", "Where I click": "Wo ich klicke", "Whole model": "Ganzes Modell", "Apply pattern": "Muster anwenden", "Drag on the model, it paints right away.": "Auf dem Modell ziehen, es malt sofort.", "Drag on the model to erase the paint.": "Auf dem Modell ziehen, um Farbe zu entfernen.", "Click a spot, it fills up to the sharp edge.": "Klicken: füllt bis zur scharfen Kante.", "Select the area first, then press the button below.": "Erst Bereich wählen, dann unten auf den Knopf drücken.", "Choose a pattern, then click on the model.": "Muster wählen, dann auf das Modell klicken.", "Choose a pattern, it shows on the whole model.": "Muster wählen, es erscheint auf dem ganzen Modell.", "Pick a colour, click a point. Place at least two.": "Farbe wählen, Punkt klicken. Mindestens zwei Punkte setzen.", "Click on the model to pick the colour there.": "Auf das Modell klicken, um die Farbe dort zu übernehmen.", "This spot already has this colour.": "Diese Stelle hat bereits diese Farbe.", "Click on the model first, or choose “Whole model”.": "Zuerst auf das Modell klicken oder „Ganzes Modell“ wählen.", "Undo with Ctrl+Z.": "Rückgängig mit Strg+Z.", "Pick a colour, pick a tool, paint. Each colour becomes one filament.": "Farbe wählen, Werkzeug wählen, malen. Jede Farbe wird ein Filament.", "Paints patterns such as zebra or camouflage on the chosen area.": "Malt Muster wie Zebra oder Camouflage auf den gewählten Bereich.", "Colours changed, so the redo step was dropped.": "Farben wurden geändert, der Wiederholen-Schritt entfällt.", "No painting left to undo.": "Keine Bemalung mehr zum Rückgängigmachen.", "Base": "Grund", "Colour #": "Farbe #"}, "ru": {"Pick a colour": "Выберите цвет", "Pick a tool": "Выберите инструмент", "Fill": "Заливка", "Gradient": "Градиент", "Advanced settings": "Дополнительные настройки", "Add a custom colour": "Добавить свой цвет", "Add a new colour": "Добавить новый цвет", "Pick a colour from the model": "Взять цвет с модели", "Paint the whole model": "Закрасить всю модель", "Erase all paint": "Стереть всю краску", "Stop at edges (°)": "Стоп на рёбрах (°)", "Where I click": "Куда кликну", "Whole model": "Вся модель", "Apply pattern": "Применить узор", "Drag on the model, it paints right away.": "Ведите по модели, краска ложится сразу.", "Drag on the model to erase the paint.": "Ведите по модели, чтобы стереть краску.", "Click a spot, it fills up to the sharp edge.": "Щёлкните: заливка идёт до острого края.", "Select the area first, then press the button below.": "Сначала выделите область, затем нажмите кнопку внизу.", "Choose a pattern, then click on the model.": "Выберите узор и щёлкните по модели.", "Choose a pattern, it shows on the whole model.": "Выберите узор, он появится на всей модели.", "Pick a colour, click a point. Place at least two.": "Выберите цвет и щёлкните точку. Нужно минимум две.", "Click on the model to pick the colour there.": "Щёлкните по модели, чтобы взять цвет в этом месте.", "This spot already has this colour.": "Здесь уже этот цвет.", "Click on the model first, or choose “Whole model”.": "Сначала щёлкните по модели или выберите «Вся модель».", "Undo with Ctrl+Z.": "Отмена: Ctrl+Z.", "Pick a colour, pick a tool, paint. Each colour becomes one filament.": "Выберите цвет, инструмент и красьте. Каждый цвет станет отдельным филаментом.", "Paints patterns such as zebra or camouflage on the chosen area.": "Наносит на выбранное место узоры: зебра, камуфляж и другие.", "Colours changed, so the redo step was dropped.": "Цвета изменились, повтор недоступен.", "No painting left to undo.": "Больше нечего отменять в раскраске.", "Base": "Основа", "Colour #": "Цвет #"}, "zh": {"Pick a colour": "选择颜色", "Pick a tool": "选择工具", "Fill": "填充", "Gradient": "渐变", "Advanced settings": "高级设置", "Add a custom colour": "添加自定义颜色", "Add a new colour": "添加新颜色", "Pick a colour from the model": "从模型取色", "Paint the whole model": "给整个模型上色", "Erase all paint": "清除所有颜色", "Stop at edges (°)": "遇边停止 (°)", "Where I click": "点击的位置", "Whole model": "整个模型", "Apply pattern": "应用图案", "Drag on the model, it paints right away.": "在模型上拖动，立即上色。", "Drag on the model to erase the paint.": "在模型上拖动以擦除颜色。", "Click a spot, it fills up to the sharp edge.": "点击一处，填充到锐边为止。", "Select the area first, then press the button below.": "先选择区域，再按下方按钮。", "Choose a pattern, then click on the model.": "选择图案，然后点击模型。", "Choose a pattern, it shows on the whole model.": "选择图案，会显示在整个模型上。", "Pick a colour, click a point. Place at least two.": "选择颜色并点击一点。至少放置两个点。", "Click on the model to pick the colour there.": "点击模型以选取该处的颜色。", "This spot already has this colour.": "此处已是该颜色。", "Click on the model first, or choose “Whole model”.": "请先点击模型，或选择“整个模型”。", "Undo with Ctrl+Z.": "按 Ctrl+Z 撤销。", "Pick a colour, pick a tool, paint. Each colour becomes one filament.": "选颜色、选工具、上色。每种颜色对应一种耗材。", "Paints patterns such as zebra or camouflage on the chosen area.": "在所选区域绘制斑马纹、迷彩等图案。", "Colours changed, so the redo step was dropped.": "颜色已更改，重做步骤已清除。", "No painting left to undo.": "没有可撤销的上色。", "Base": "底色", "Colour #": "颜色 #"}, "es": {"Pick a colour": "Elige un color", "Pick a tool": "Elige una herramienta", "Fill": "Rellenar", "Gradient": "Degradado", "Advanced settings": "Ajustes avanzados", "Add a custom colour": "Añadir color propio", "Add a new colour": "Añadir un color nuevo", "Pick a colour from the model": "Tomar un color del modelo", "Paint the whole model": "Pintar todo el modelo", "Erase all paint": "Borrar toda la pintura", "Stop at edges (°)": "Parar en aristas (°)", "Where I click": "Donde haga clic", "Whole model": "Todo el modelo", "Apply pattern": "Aplicar patrón", "Drag on the model, it paints right away.": "Arrastra sobre el modelo y pinta al instante.", "Drag on the model to erase the paint.": "Arrastra sobre el modelo para borrar la pintura.", "Click a spot, it fills up to the sharp edge.": "Haz clic y se rellena hasta la arista.", "Select the area first, then press the button below.": "Primero selecciona la zona y luego pulsa el botón de abajo.", "Choose a pattern, then click on the model.": "Elige un patrón y haz clic en el modelo.", "Choose a pattern, it shows on the whole model.": "Elige un patrón y se verá en todo el modelo.", "Pick a colour, click a point. Place at least two.": "Elige un color y haz clic en un punto. Pon al menos dos.", "Click on the model to pick the colour there.": "Haz clic en el modelo para tomar ese color.", "This spot already has this colour.": "Esta zona ya tiene ese color.", "Click on the model first, or choose “Whole model”.": "Primero haz clic en el modelo o elige «Todo el modelo».", "Undo with Ctrl+Z.": "Se deshace con Ctrl+Z.", "Pick a colour, pick a tool, paint. Each colour becomes one filament.": "Elige color, elige herramienta y pinta. Cada color será un filamento.", "Paints patterns such as zebra or camouflage on the chosen area.": "Pinta patrones como cebra o camuflaje en la zona elegida.", "Colours changed, so the redo step was dropped.": "Los colores cambiaron; no se puede rehacer.", "No painting left to undo.": "No queda pintura que deshacer.", "Base": "Base", "Colour #": "Color #"}, "fr": {"Pick a colour": "Choisir une couleur", "Pick a tool": "Choisir un outil", "Fill": "Remplir", "Gradient": "Dégradé", "Advanced settings": "Réglages avancés", "Add a custom colour": "Ajouter une couleur", "Add a new colour": "Ajouter une nouvelle couleur", "Pick a colour from the model": "Prélever une couleur sur le modèle", "Paint the whole model": "Peindre tout le modèle", "Erase all paint": "Effacer toute la peinture", "Stop at edges (°)": "Arrêt aux arêtes (°)", "Where I click": "Là où je clique", "Whole model": "Tout le modèle", "Apply pattern": "Appliquer le motif", "Drag on the model, it paints right away.": "Glissez sur le modèle, la peinture s’applique aussitôt.", "Drag on the model to erase the paint.": "Glissez sur le modèle pour effacer la peinture.", "Click a spot, it fills up to the sharp edge.": "Cliquez : le remplissage s’arrête à l’arête vive.", "Select the area first, then press the button below.": "Sélectionnez la zone, puis appuyez sur le bouton du bas.", "Choose a pattern, then click on the model.": "Choisissez un motif, puis cliquez sur le modèle.", "Choose a pattern, it shows on the whole model.": "Choisissez un motif, il s’affiche sur tout le modèle.", "Pick a colour, click a point. Place at least two.": "Choisissez une couleur, cliquez un point. Il en faut au moins deux.", "Click on the model to pick the colour there.": "Cliquez sur le modèle pour prélever la couleur.", "This spot already has this colour.": "Cette zone a déjà cette couleur.", "Click on the model first, or choose “Whole model”.": "Cliquez d’abord sur le modèle ou choisissez « Tout le modèle ».", "Undo with Ctrl+Z.": "Annulation avec Ctrl+Z.", "Pick a colour, pick a tool, paint. Each colour becomes one filament.": "Choisissez une couleur, un outil, peignez. Chaque couleur devient un filament.", "Paints patterns such as zebra or camouflage on the chosen area.": "Peint des motifs comme zèbre ou camouflage sur la zone choisie.", "Colours changed, so the redo step was dropped.": "Les couleurs ont changé, l’étape à rétablir est supprimée.", "No painting left to undo.": "Plus aucune peinture à annuler.", "Base": "Fond", "Colour #": "Couleur #"}};for(const L in G)window.i18nAdd(L,G[L]);delete _trTpl.en;_trCache.clear();})();
 // v3.89 Animasyonlu kartlar
 (()=>{Object.assign(I18N.en,{'Maske ile korunan yer hareket etmez.':"Areas protected by the mask do not move."});const G={"de": {"Areas protected by the mask do not move.": "Maskierte Bereiche bewegen sich nicht."}, "ru": {"Areas protected by the mask do not move.": "Область под маской не двигается."}, "zh": {"Areas protected by the mask do not move.": "被遮罩保护的区域不会移动。"}, "es": {"Areas protected by the mask do not move.": "Lo protegido con máscara no se mueve."}, "fr": {"Areas protected by the mask do not move.": "Les zones protégées par le masque ne bougent pas."}};for(const L in G)window.i18nAdd(L,G[L]);})();
 (()=>{Object.assign(I18N.en,{'# üçgen':'# triangles'});const G={"de": {"# triangles": "# Dreiecke"}, "ru": {"# triangles": "треугольников: #"}, "zh": {"# triangles": "# 个三角形"}, "es": {"# triangles": "# triángulos"}, "fr": {"# triangles": "# triangles"}};for(const L in G)window.i18nAdd(L,G[L]);})();
@@ -25409,8 +25526,36 @@ aside.right > * { flex: none; }
 #uDia #uTitle{font-size:18px}
 #uDia label{flex:1}
 #uDia input[type=color]{cursor:pointer}
-section:has(#flowMode):not(:has(option[value="point"]:checked)) #flowGradient,
-section:has(#flowMode):not(:has(#flowMode option:is([value="brush"],[value="erase"],[value="point"]):checked)) .field:has(#flowSize){display:none!important}
+/* v3.90 sade boyama paneli */
+.ctsec{padding-top:12px!important}
+.ctst{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;font-weight:600;color:var(--text)}
+.ctst b{width:19px;height:19px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:11.5px;flex:none}
+.ctsec .cpal{margin:0 0 8px}
+.ctrow{display:flex;align-items:center;gap:6px;margin:0 0 14px}
+.ctib{position:relative;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none;overflow:hidden}
+.ctib:hover{background:var(--panel3)} .ctib:disabled{opacity:.4;cursor:not-allowed} .ctib[aria-pressed=true],.ctib[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
+.ctib:focus-within,.ctib:focus-visible,.cttools button:focus-visible,.cpth button:focus-visible,.ctadvb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ctib svg,.cttools svg,.ctadvb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.ctib .cppick{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.ctnm{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#colKartBox{margin:-6px 0 14px} #colKartBox[hidden]{display:none}
+.cttools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 8px}
+.cttools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:62px;padding:8px 3px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font:inherit;font-size:12.5px;line-height:1.15;cursor:pointer}
+.cttools svg{width:23px;height:23px;stroke-width:1.7} .cttools span{pointer-events:none;overflow-wrap:anywhere;text-align:center}
+.cttools button:hover{background:var(--panel3)} .cttools button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.clegend em{font-style:normal;font-size:12px;color:var(--muted2);min-width:64px;text-align:right} .clegend span{flex:1;color:var(--text)}
+.cthint{margin:0 0 10px;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.ctp{display:none} body[data-ct=brush] .ctp.brush,body[data-ct=erase] .ctp.erase,body[data-ct=fill] .ctp.fill,body[data-ct=region] .ctp.region,body[data-ct=pattern] .ctp.pattern,body[data-ct=grad] .ctp.grad{display:block}
+.ctsec .ctsz{grid-template-columns:92px minmax(0,1fr)}
+.ctadvb{display:flex;align-items:center;gap:7px;width:100%;margin:12px 0 0;padding:8px 2px;border:0;border-top:1px solid var(--line);background:none;color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;text-align:left} .ctadvb:hover,.ctadvb[aria-expanded=true]{color:var(--text)} body.expert .ctadvb{display:none}
+body:not(.ctadv):not(.expert) .ctAdv,body[data-module=color]:not(.ctadv):not(.expert) :is(#btnSelInvert,#btnSelPainted,#selByColRow,#qselBox,.mpanel[data-module=color] .tipchip){display:none!important}
+body[data-module=color] :is(#btnRegUndo,#toolSeg [data-t=poly],#toolSeg [data-t=shells]){display:none!important}
+.cpth{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:214px;overflow-y:auto;margin:8px 0 10px;padding:2px}
+.cpth button{padding:3px 2px 4px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font:inherit;font-size:10.5px;line-height:1.15;cursor:pointer;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;overflow:hidden}
+.cpth canvas{width:100%;aspect-ratio:1.25;border-radius:5px;display:block} .cpth span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:center;overflow-wrap:anywhere;pointer-events:none}
+.cpth button:hover{border-color:var(--line2);color:var(--text)} .cpth button.on{border-color:var(--accent);color:var(--text);box-shadow:0 0 0 1px var(--accent)}
+body[data-module=color] #dockChips{display:none!important}
+body[data-module=color] #mdl :is(.sum,.mdlAdd.sm){display:none}
 #ibar::-webkit-scrollbar { display: none; }
 #ibar .gl { display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 8px; font-size: 9.5px; line-height: 1.15; letter-spacing: .07em; text-transform: uppercase; color: var(--muted2); white-space: nowrap; }
 #ibar .sep { width: 1px; background: var(--line); margin: 4px 5px; flex: none; }
@@ -25457,11 +25602,11 @@ section:has(#flowMode):not(:has(#flowMode option:is([value="brush"],[value="eras
 .dockfoot .nx { display: flex; justify-content: space-between; align-items: center; margin-top: 9px; font-size: 13px; color: var(--muted); }
 .dockfoot .nx a { color: var(--accent); font-weight: 600; cursor: pointer; }
 .dockfoot .nx a:hover { text-decoration: underline; }
-@media (max-width: 1560px) { #ibar { left: 14px; transform: none; max-width: calc(100% - 190px); } #ibar .gl { display: none; } #ibar button { width: 52px; } }
+@media (max-width: 1780px) { #ibar { left: 14px; transform: none; max-width: calc(100% - 190px); } #ibar .gl { display: none; } #ibar button { width: 52px; } }
 @media (max-width: 1400px) { #ibar { padding: 4px 5px; gap: 0; } #ibar button { width: 46px; font-size: 9.5px; } #ibar .sep { margin: 4px 3px; } }
 /* v3.89: uzun çeviriler: araç düğmesi en uzun kelimesi kadar genişler, panel yazıları alt satıra iner */
 #ibar button { width: min-content !important; min-width: 56px; padding-left: 4px !important; padding-right: 4px !important; }
-@media (max-width: 1560px) { #ibar button { min-width: 52px; } } @media (max-width: 1400px) { #ibar button { min-width: 46px; } }
+@media (max-width: 1780px) { #ibar button { min-width: 52px; } } @media (max-width: 1400px) { #ibar button { min-width: 46px; } }
 i.nt { font-style: normal; }
 aside.right .btn { white-space: normal; text-align: center; }
 html:not([lang="tr"]) aside.right .field > label, html:not([lang="tr"]) aside.right .seg button { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
@@ -25525,7 +25670,7 @@ html:not([lang="tr"]) aside.right .field > label, html:not([lang="tr"]) aside.ri
     pins: ['Pin & mil', 'Birleşim pinleri, eşleşme numarası ve metal mil kanalı.'],
     rod: ['Metal mil', 'Dikey destek için metal mil kanalı aç.'],
     sculpt: ['Şekillendir', 'Fırçayla biçim ver. Maske, simetri, poz, damga; baskı kontrolü.'],
-    color: ['Renk', 'Her renk bir filament. Fırça, kement ve desenle boya; renkli 3MF indir.'],
+    color: ['Renk', 'Renk seç, araç seç, boya. Her renk bir filament olur.'],
     text: ['Yazı', 'Yüzeye yazı veya logo: renkle boya, kabartma ya da oyma.'],
     texture: ['Desen & Örgü', 'Seçtiğin bölgeye kabartma / oyma desen ya da örgü dokusu.'],
     body: ['İçini boşalt', 'Kabuk kalınlığı ver, içini boşalt; kesit görünümünü aç.'],
@@ -25642,7 +25787,7 @@ html:not([lang="tr"]) aside.right .field > label, html:not([lang="tr"]) aside.ri
     pins: [['btnPinApply', 'Pinleri uygula']],
     rod: [['btnRodApply', 'Mil kanalını uygula']],
     sculpt: [['btnSculptApply', 'Uygula']],
-    color: [['colApplyRegion', 'Seçili bölgeyi boya']],
+    color: [['colApplyRegion', 'Seçili bölgeyi boya'], ['cpApply', 'Deseni uygula'], ['flowApply', 'Gradyan oluştur']],
     body: [['btnBodyRun', 'İçini boşalt']],
     shape: [['btnShpApply', 'Uygula']]
   };
@@ -25884,7 +26029,7 @@ body.prevMode #ibar { display: none; }
     const n = mk('<div class="toast ' + (cls || '') + '"><button class="x" aria-label="×">×</button><b></b><span></span></div>');
     q('b', n).textContent = tr(title); q('span', n).textContent = tr(text);
     q('.x', n).addEventListener('click', () => n.remove());
-    notes.appendChild(n); while (notes.children.length > 4) notes.firstChild.remove();
+    notes.appendChild(n); while (notes.children.length > 1) { const k = [...notes.children].slice(0, -1); (k.find(x => !x.classList.contains('b')) || (k.length > 1 ? k[0] : notes)) === notes ? 0 : (k.find(x => !x.classList.contains('b')) || k[0]).remove(); if (notes.children.length <= 2 && [...notes.children].slice(0, -1).every(x => x.classList.contains('b'))) break; }   // v3.90: tek bildirim; hata varsa o da kalır
     setTimeout(() => { n.style.transition = 'opacity .3s'; n.style.opacity = '0'; setTimeout(() => n.remove(), 320); }, 7000);
   }
   const logEl = $('log');
@@ -26174,7 +26319,8 @@ const mode8={
 };
 TOOL.transfer3mf={...p8("Transform","Yaz\u0131c\u0131y\u0131 se\u00e7, filamentlerini tan\u0131mla ve model renklerini e\u015fle\u015ftir.",'map8'),h:"Otomatik e\u015flemeyi de\u011fi\u015ftirmek i\u00e7in renk sat\u0131r\u0131ndan bir filament se\u00e7."};
 TOOL.color={...p8('Renk',"Paletten renk se\u00e7ip y\u00fczeyde s\u00fcr\u00fckle.",'stroke8'),h:'Renk seç, bölgeyi boya; renkli 3MF’te her renk ayrı filament olur.'};
-const tips8={flowApply:p8("Gradyan olu\u015ftur","Ayn\u0131 renkli ba\u011fl\u0131 b\u00f6lgede en az iki nokta se\u00e7. Her t\u0131klamadan \u00f6nce rengi se\u00e7.",'grad8'),flowSteps:p8("Ton hedefi","Palet s\u0131n\u0131r\u0131 16. Standart 3MF her tonu ayr\u0131 filament sayar.",'grad8'),flowSize:mode8.brush,txSel:TOOL.transfer3mf,txN:p8("Filament say\u0131s\u0131","Ekrandaki renkler en yak\u0131n filament rengine e\u015flenir.",'map8'),txSave:p8("Genel 3MF indir","Yaz\u0131c\u0131 profili eklenmez. Renkleri dilimleyicide kontrol edin.",'map8'),uOriginal:p8("Orijinal Bambu 3MF se\u00e7","Tek par\u00e7al\u0131, y\u00fczeyi boyanm\u0131\u015f 3MF dosyas\u0131n\u0131 do\u011frudan d\u00f6n\u00fc\u015ft\u00fcr\u00fcr. Ekrandaki de\u011fi\u015fiklikler dahil edilmez.",'map8'),uCurrent:p8("Ekrandaki modeli U1 i\u00e7in indir","F\u0131r\u00e7a ve gradyan renklerini d\u00f6rt filamente e\u015fler. Pimler ayr\u0131ysa dahil edilmez.",'map8')};
+const nm9=(n,o,w)=>({...o,n,...(w?{w}:{})});
+const tips8={ct_brush:nm9('Fırça',mode8.brush),ct_erase:nm9('Silgi',mode8.erase),ct_fill:nm9('Kova',mode8.fill),ct_region:nm9('Bölge',mode8.off),ct_grad:nm9('Gradyan',mode8.point),ct_pattern:p8('Desen','Seçtiğin yere zebra, kamuflaj gibi desenler boyar.','patpaint'),colPick:nm9('Damlalık',mode8.pick),flowApply:p8("Gradyan olu\u015ftur","Ayn\u0131 renkli ba\u011fl\u0131 b\u00f6lgede en az iki nokta se\u00e7. Her t\u0131klamadan \u00f6nce rengi se\u00e7.",'grad8'),flowSteps:p8("Ton hedefi","Palet s\u0131n\u0131r\u0131 16. Standart 3MF her tonu ayr\u0131 filament sayar.",'grad8'),flowSize:mode8.brush,txSel:TOOL.transfer3mf,txN:p8("Filament say\u0131s\u0131","Ekrandaki renkler en yak\u0131n filament rengine e\u015flenir.",'map8'),txSave:p8("Genel 3MF indir","Yaz\u0131c\u0131 profili eklenmez. Renkleri dilimleyicide kontrol edin.",'map8'),uOriginal:p8("Orijinal Bambu 3MF se\u00e7","Tek par\u00e7al\u0131, y\u00fczeyi boyanm\u0131\u015f 3MF dosyas\u0131n\u0131 do\u011frudan d\u00f6n\u00fc\u015ft\u00fcr\u00fcr. Ekrandaki de\u011fi\u015fiklikler dahil edilmez.",'map8'),uCurrent:p8("Ekrandaki modeli U1 i\u00e7in indir","F\u0131r\u00e7a ve gradyan renklerini d\u00f6rt filamente e\u015fler. Pimler ayr\u0131ysa dahil edilmez.",'map8')};
 function stroke8(erase){
  const xs=erase?[220,220,80,80,220]:[80,80,220,220,80];
  return SVG(PART(43,22,214,88,30)+'<path d="M80 66H220" stroke="#f25987" stroke-width="36" stroke-linecap="round" stroke-dasharray="140 200">'+A('stroke-dashoffset',xs.map(x=>220-x))+'</path>'+CUR(xs,xs.map(()=>66),20)+PTR(xs,xs.map(()=>66)))
